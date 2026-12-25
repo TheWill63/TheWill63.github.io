@@ -43,7 +43,7 @@ const START = [2026, 11, 24];
 const dayNumber = (d = new Date()) => Math.max(1, Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(...START)) / 864e5) + 1);
 const ballOfDay = n => DAILY[(n - 1) % DAILY.length];
 // Easier early in the week, hardest on Saturday.
-const skillOfDay = n => [.5, .3, .35, .42, .5, .58, .66][new Date(START[0], START[1], START[2] + n - 1).getDay()];
+const skillOfDay = n => [.6, .4, .45, .52, .6, .68, .76][new Date(START[0], START[1], START[2] + n - 1).getDay()];
 const byId = id => id === 'rubber' ? RED : DAILY.find(b => b.id === id);
 const questText = ([k, n]) => ({ streak: `Play ${n} days in a row`, catch: `Catch ${n} balls`, dodge: `Dodge through ${n} balls`, hit: `Land ${n} hits`, airhit: `Land ${n} hits from the air`, ko: `Beat ${n} rivals`, run: `Beat ${n} rivals in one endless run`,
   perfect: n > 1 ? `Beat ${n} rivals without getting hit` : 'Beat a rival without getting hit', lasthp: 'Beat a rival on your last heart', fast: `Beat ${n} rivals in under 25 seconds each` })[k];

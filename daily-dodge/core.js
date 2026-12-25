@@ -1,7 +1,7 @@
 // The fight itself: movement, ball flight, hits, catches and the rival's brain. Runs at 60 steps a second, no drawing.
 (function (root) {
 const W = 320, MID = 160, HAND = 22, TALL = 34, WIDE = 8;
-const T = { run: 1.95, jump: 5.1, g: .27, dash: 4.6, dashT: 13, dashCd: 38, catchT: 18, catchRec: 13, inv: 75, clock: 300, speed: 4.6, ballG: .045, hearts: 5 };
+const T = { run: 1.95, jump: 5.1, g: .27, dash: 4.6, dashT: 13, dashCd: 38, catchT: 18, catchRec: 13, perfect: 6, inv: 75, clock: 300, speed: 4.6, ballG: .045, hearts: 5 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const has = (b, t) => b.def.tr.includes(t);
 
@@ -13,34 +13,36 @@ function flight(def) { // how a ball leaves the hand
 }
 let uid = 0;
 function ball(def, x) { const f = flight(def); return { id: ++uid, def, x, y: -f.r, vx: 0, vy: 0, r: f.r, r0: f.r, g: f.g, live: -1, by: -1, t: 0, spin: 0, held: -1, n: 0, dodged: false }; }
-function fighter(i, hp) { return { i, x: i ? 260 : 60, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, hp, max: hp, hold: null, dash: 0, dashDir: 1, dashCd: 0, grab: 0, rec: 0, inv: 0, hurt: 0, wind: 0, aim: null, thrown: 0, clock: 0, run: 0, taken: 0, buf: 0, coy: 0, dbuf: 0, gbuf: 0, got: -99 }; }
+function fighter(i, hp) { return { i, x: i ? 260 : 60, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, hp, max: hp, hold: null, dash: 0, dashDir: 1, dashCd: 0, grab: 0, rec: 0, inv: 0, hurt: 0, wind: 0, aim: null, thrown: 0, clock: 0, run: 0, taken: 0, buf: 0, coy: 0, dbuf: 0, gbuf: 0, got: -99, spin: 0 }; }
 function create(o) {
   const g = { t: 0, stop: 0, p: [fighter(0, o.hp0 || T.hearts), fighter(1, o.hp1 || T.hearts)], balls: [ball(o.ballA, 100), ball(o.ballB, 220)], ice: [], ev: [], over: -1, overT: 0, rand: o.rand, wind1: o.wind1 || 26 };
   return g;
 }
 const ev = (g, k, d) => g.ev.push(Object.assign({ k }, d));
-function arm(g, p, b, a) { // puts ball b in flight from p's hand with speed a
+// Spin: 1 is topspin (dips hard, then skips on low), -1 is backspin (floats, then hops back toward the thrower). heat comes from perfect catches.
+const pace = (b, spin) => flight(b.def).sp * (spin > 0 ? 1.06 : spin < 0 ? .93 : 1) * (1 + .15 * (b.heat || 0));
+function arm(g, p, b, a, spin = 0) { // puts ball b in flight from p's hand with speed a
   const f = flight(b.def), q = g.p[1 - p.i], fast = g.t > 4500 ? 1.3 : 1, r = has(b, 'snow') ? b.r0 * .65 : b.r0;
-  Object.assign(b, { held: -1, live: p.i, by: p.i, t: 0, n: 0, r, g: f.g, x: p.x + p.face * 10, y: p.y - Math.max(HAND, has(b, 'balloon') ? r + 8 : 0), vx: a.x * fast, vy: a.y * fast, dodged: false, air: p.y < -4, stopped: 0, fuse: 0, sp: f.sp * fast, split: false, wall: false, back: false, up: false,
+  Object.assign(b, { held: -1, live: p.i, by: p.i, t: 0, n: 0, r, g: f.g, x: p.x + p.face * 10, y: p.y - Math.max(HAND, has(b, 'balloon') ? r + 8 : 0), vx: a.x * fast, vy: a.y * fast, dodged: false, air: p.y < -4, stopped: 0, fuse: 0, sp: pace(b, spin) * fast, spun: spin, cv: (spin > 0 ? .085 : spin < 0 ? -.034 : 0) * (f.sp / T.speed) ** 2 * (has(b, 'balloon') || has(b, 'banana') ? .35 : 1), kick: false, split: false, wall: false, back: false, up: false,
     turn: clamp(q.x + p.face * 30, 24, W - 24), rise: q.x - p.face * 66 });
 }
 // A plain tap throws straight at where they are right now. It tries a fan of angles with the real ball and keeps the best one, so every trick and mix can reach.
-function autoAim(g, p, b) {
-  const q = g.p[1 - p.i], sp = flight(b.def).sp, ty = q.y - TALL / 2; let best = null;
-  const test = deg => { const a = { x: Math.cos(deg * Math.PI / 180) * sp * p.face, y: Math.sin(deg * Math.PI / 180) * sp }, c = Object.assign({}, b, { sim: true }); arm(g, p, c, a); let near = 1e9;
+function autoAim(g, p, b, spin = 0) {
+  const q = g.p[1 - p.i], sp = pace(b, spin), ty = q.y - TALL / 2; let best = null;
+  const test = deg => { const a = { x: Math.cos(deg * Math.PI / 180) * sp * p.face, y: Math.sin(deg * Math.PI / 180) * sp }, c = Object.assign({}, b, { sim: true }); arm(g, p, c, a, spin); let near = 1e9;
     for (let i = 0; i < 130 && c.live >= 0; i++) { fly(g, c); const d = Math.max(0, Math.hypot(c.x - q.x, c.y - ty) - 3) + i * .12; if (d < near) near = d; if (c.fuse) break; } near += Math.abs(deg) * .03; if (!best || near < best.near) best = { near, deg, a }; };
   for (let d = -66; d <= 36; d += 3) test(d); const m = best.deg; test(m - 1.5); test(m + 1.5); return best.a;
 }
 function launch(g, p) {
-  const b = p.hold; if (!b) return; const sp = flight(b.def).sp; let a = p.aim;
-  if (a) { const m = Math.hypot(a.x, a.y) || 1; a = { x: a.x / m * sp, y: a.y / m * sp }; if (a.x * p.face < sp * .25) a.x = p.face * sp * .25; } else a = autoAim(g, p, b);
-  arm(g, p, b, a); p.hold = null; p.aim = null; p.thrown = 14; ev(g, 'throw', { i: p.i, x: b.x, y: b.y });
+  const b = p.hold; if (!b) return; const sp = pace(b, p.spin); let a = p.aim;
+  if (a) { const m = Math.hypot(a.x, a.y) || 1; a = { x: a.x / m * sp, y: a.y / m * sp }; if (a.x * p.face < sp * .25) a.x = p.face * sp * .25; } else a = autoAim(g, p, b, p.spin);
+  arm(g, p, b, a, p.spin); p.hold = null; p.aim = null; p.thrown = 14; ev(g, 'throw', { i: p.i, x: b.x, y: b.y, heat: b.heat || 0 });
 }
 function die(g, b, quiet) { // no longer dangerous
   if (b.sim) { b.live = -1; return; }
   if (b.clone) { b.gone = true; ev(g, 'puff', { x: b.x, y: b.y }); return; }
   if (has(b, 'ice') && b.live >= 0) { g.ice.push({ x: b.x, t: 420 }); ev(g, 'ice', { x: b.x }); }
-  b.live = -1; b.g = .2; b.r = b.r0; b.stopped = 0; if (!quiet) ev(g, 'bounce', { x: b.x, y: b.y });
+  b.live = -1; b.heat = 0; b.spun = 0; b.g = .2; b.r = b.r0; b.stopped = 0; if (!quiet) ev(g, 'bounce', { x: b.x, y: b.y });
 }
 function blow(g, b) {
   if (b.sim) { b.live = -1; return; }
@@ -51,7 +53,7 @@ function blow(g, b) {
 function fly(g, b) { // one step of a live ball
   const o = b.live, dir = o ? -1 : 1, q = g.p[1 - o]; b.t++;
   if (b.fuse) { if (--b.fuse <= 0) blow(g, b); return; }
-  if (b.stopped > 0) { if (--b.stopped === 0) { const dx = q.x - b.x, dy = q.y - TALL / 2 - b.y, m = Math.hypot(dx, dy) || 1, s = Math.max(5.6, b.sp * 1.25); b.vx = dx / m * s; b.vy = dy / m * s; b.g = 0; if (!b.sim) ev(g, 'go', { x: b.x, y: b.y }); } return; }
+  if (b.stopped > 0) { if (--b.stopped === 0) { const dx = q.x - b.x, dy = q.y - TALL / 2 - b.y, m = Math.hypot(dx, dy) || 1, s = Math.max(5.6, b.sp * 1.25); b.vx = dx / m * s; b.vy = dy / m * s; b.g = b.cv = 0; if (!b.sim) ev(g, 'go', { x: b.x, y: b.y }); } return; }
   if (has(b, 'redlight') && b.t === 17) { b.stopped = 26; if (!b.sim) ev(g, 'halt', { x: b.x, y: b.y }); return; }
   if (has(b, 'rocket') && b.stopped === 0) { const s = Math.hypot(b.vx, b.vy); if (s < 8.5) { b.vx *= 1.055; b.vy *= 1.055; } }
   if (has(b, 'comeback')) { if (!b.back && (b.x - b.turn) * dir > 0) b.back = true; if (b.back && b.vx * dir > -b.sp) { b.vx -= dir * .42; if (b.vx * dir <= 0) { const n = Math.max(20, Math.abs(b.x - g.p[o].x) / b.sp); b.vy = clamp((-HAND - b.y) / n, -1, 1); } } }
@@ -59,16 +61,17 @@ function fly(g, b) { // one step of a live ball
   if (has(b, 'snow')) b.r = Math.min(b.r0 * 2.1, b.r + .24 * b.r0 / 8);
   if (has(b, 'triplets') && !b.clone && !b.split && b.t === 13) { b.split = true; if (!b.sim) { for (const s of [-1, 1]) { const c = Object.assign({}, b, { id: ++uid, clone: true, vy: b.vy + s * 1.05 }); g.balls.push(c); } ev(g, 'split', { x: b.x, y: b.y }); } }
   if (has(b, 'magnet') && (q.x - b.x) * Math.sign(b.vx) > 14) { const a = Math.atan2(b.vy, b.vx), w = Math.atan2(q.y - TALL / 2 - b.y, q.x - b.x); let d = w - a; d = Math.atan2(Math.sin(d), Math.cos(d)); const n = a + clamp(d, -.035, .035), s = Math.hypot(b.vx, b.vy); b.vx = Math.cos(n) * s; b.vy = Math.sin(n) * s; }
-  b.vy += b.g; b.x += b.vx; b.y += b.vy;
+  b.vy += b.g + b.cv; b.x += b.vx; b.y += b.vy;
   if (has(b, 'bee')) b.y += Math.cos(b.t * .26) * 4.4; if (has(b, 'balloon')) b.y += Math.sin(b.t * .11) * .9;
-  b.spin += b.vx * .07;
+  b.spin += b.spun ? b.spun * dir * .55 : b.vx * .07;
   if (b.y > -b.r) { b.y = -b.r;
     if (has(b, 'superb') && b.n < 3) { b.n++; b.vy = -Math.max(3.1, Math.abs(b.vy) * .95); if (!b.sim) ev(g, 'bounce', { x: b.x, y: b.y }); }
-    else if (has(b, 'bowling')) { if (b.vy > 1 && !b.sim) ev(g, 'bounce', { x: b.x, y: b.y }); b.vy = 0; b.g = .17; b.vx = dir * Math.max(3, Math.abs(b.vx) * .99) * Math.sign(b.vx * dir || 1); }
+    else if (has(b, 'bowling')) { if (b.vy > 1 && !b.sim) ev(g, 'bounce', { x: b.x, y: b.y }); b.vy = 0; b.g = .17; b.cv = 0; if (b.spun < 0) b.vx = dir * Math.max(-3, b.vx * dir - .07); else b.vx = dir * Math.max(b.spun ? 5.4 : 3, Math.abs(b.vx) * .99) * Math.sign(b.vx * dir || 1); }
     else if (has(b, 'banana') || has(b, 'bee')) b.vy = Math.min(0, b.vy);
     else if (has(b, 'balloon') && !has(b, 'bomb')) b.vy = -Math.abs(b.vy) * .6 - .25;
     else if (has(b, 'tennis') && b.n < 1) { b.n++; b.vy = -2.6; }
     else if (has(b, 'bomb')) { b.fuse = 24; b.vx = b.vy = 0; if (!b.sim) ev(g, 'fuse', { x: b.x, y: b.y }); return; }
+    else if (b.spun && !b.kick) { b.kick = true; if (b.spun > 0) { b.vy = -1.7; b.vx *= 1.12; b.cv = .02; } else { b.vy = -2.7; b.vx = -dir * 2.5; b.cv = 0; b.g = Math.max(b.g, .09); } if (!b.sim) ev(g, 'bounce', { x: b.x, y: b.y }); }
     else { b.vy = -Math.abs(b.vy) * .5 - .8; b.vx *= .55; die(g, b); return; } }
   if (b.x < b.r || b.x > W - b.r) { b.x = clamp(b.x, b.r, W - b.r);
     if ((has(b, 'tennis') || has(b, 'superb')) && !b.wall) { b.wall = true; b.vx *= -.92; if (!b.sim) ev(g, 'bounce', { x: b.x, y: b.y }); }
@@ -92,7 +95,7 @@ function stepFighter(g, p, k) {
   let slip = false; if (ground) for (const z of g.ice) if (Math.abs(z.x - p.x) < 34) slip = true;
   if (p.dash > 0) { p.dash--; p.vx = p.dashDir * T.dash; p.vy = Math.min(p.vy, 0); if (p.dash === 0) p.vx *= .4; }
   else {
-    const want = ((k.r ? 1 : 0) - (k.l ? 1 : 0)) * T.run * (p.grab || p.rec ? .3 : p.wind ? .45 : 1), acc = slip ? .055 : ground ? .42 : .26;
+    const want = ((k.r ? 1 : 0) - (k.l ? 1 : 0)) * T.run * (p.grab || p.rec ? .3 : p.wind || k.aim ? .45 : 1), acc = slip ? .055 : ground ? .42 : .26;
     p.vx += clamp(want - p.vx, -acc, acc);
     if (p.buf && p.coy && !p.grab) { p.vy = -T.jump; p.buf = p.coy = 0; ev(g, 'jump', { i: p.i, x: p.x }); }
     p.vy += T.g; if (!k.jump && p.vy < -2.2 && !p.hurt) p.vy = -2.2;
@@ -104,7 +107,7 @@ function stepFighter(g, p, k) {
   if (down) { if (p.hold) { const b = p.hold; p.hold = null; b.held = -1; b.g = .2; } return; }
   if (p.hold) {
     if (p.wind > 0) { if (--p.wind === 0) launch(g, p); }
-    else { p.clock--; const go = k.thr || (p.clock <= 0 ? {} : null); if (go && !p.dash) { p.aim = go.x !== undefined ? go : null; p.wind = p.i ? g.wind1 : 5; ev(g, 'wind', { i: p.i }); } }
+    else { p.clock--; const go = k.thr || (p.clock <= 0 ? {} : null); if (go && !p.dash) { p.aim = go.x !== undefined ? go : null; p.spin = go.spin || 0; p.wind = p.i ? g.wind1 : 5; ev(g, 'wind', { i: p.i }); } }
   } else if (p.gbuf && !p.grab && !p.rec && !p.dash) { p.gbuf = 0; p.grab = T.catchT; ev(g, 'grab', { i: p.i }); }
 }
 function step(g, a, b) {
@@ -116,7 +119,7 @@ function step(g, a, b) {
     if (b.live >= 0) {
       const o = b.live, q = g.p[1 - o], me = g.p[o]; fly(g, b); if (b.gone || b.live < 0 || b.fuse) continue;
       if (g.over < 0 && touching(b, q)) {
-        if (q.grab > 0) { ev(g, 'catch', { i: q.i, x: b.x, y: b.y }); g.stop = 9; q.grab = 0; q.thrown = 0; me.hp--; me.taken++; me.hurt = 14; me.inv = Math.max(me.inv, 40);
+        if (q.grab > 0) { const perfect = q.grab >= T.catchT - T.perfect; b.heat = perfect ? Math.min(3, (b.heat || 0) + 1) : 0; ev(g, 'catch', { i: q.i, x: b.x, y: b.y, perfect, heat: b.heat }); g.stop = 9; q.grab = 0; q.thrown = 0; me.hp--; me.taken++; me.hurt = 14; me.inv = Math.max(me.inv, 40);
           if (b.clone) b.gone = true; else if (!q.hold) take(g, q, b); if (me.hp <= 0) { g.over = q.i; ev(g, 'ko', { i: me.i }); } }
         else if (q.dash > 0) { if (!b.dodged) { b.dodged = true; ev(g, 'dodge', { i: q.i, x: q.x, y: q.y }); } }
         else if (!q.inv) { hurt(g, q, Math.sign(b.vx) || 1, b); if (has(b, 'ice')) { g.ice.push({ x: q.x, t: 300 }); } b.vx *= -.35; b.vy = -2.4; const ic = has(b, 'ice'); if (ic) { b.live = -1; } die(g, b, true); }
@@ -129,6 +132,8 @@ function step(g, a, b) {
       b.wall = false; if (g.over < 0) for (const p of g.p) if (!p.hold && p.hp > 0 && !p.wind && !p.hurt && b.y > -52 && Math.abs(b.x - p.x) < 9 + b.r && b.y > p.y - TALL - 4 && b.y - b.r < p.y + 2) { take(g, p, b); ev(g, 'pick', { i: p.i }); break; }
     }
   }
+  const L = g.balls.filter(b => b.live >= 0 && !b.fuse && !b.gone); for (const a of L) for (const b of L) if (a.live === 0 && b.live === 1 && Math.hypot(a.x - b.x, a.y - b.y) < (a.r + b.r) * .85) { // two throws meet in midair
+    ev(g, 'clash', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }); for (const o of [a, b]) { o.vx *= -.35; o.vy = -2.2; die(g, o, true); } }
   g.balls = g.balls.filter(b => !b.gone);
 }
 
@@ -141,11 +146,11 @@ function think(g, i, m) {
   if (g.over >= 0) return k; const side = i ? 1 : -1; let gx = null, busy = false;
   for (const b of g.balls) if (b.live === 1 - i) {
     const key = b.id + ':' + g.t0; let e = m.seen.get(b.id);
-    if (!e || b.t < e.last) { const x = R(); e = { at: g.t + Math.round(22 - 12 * s + R() * 8), move: R() > .42 + .5 * s ? 'none' : p.hold ? (x < .5 ? 'dash' : 'jump') : x < .34 ? 'grab' : x < .7 ? 'dash' : 'jump', late: Math.round((R() - .5) * 8 * (1 - s)) }; m.seen.set(b.id, e); }
+    if (!e || b.t < e.last) { const x = R(); e = { at: g.t + Math.round(22 - 12 * s + R() * 8), move: R() > .42 + .5 * s ? 'none' : p.hold ? (x < .5 ? 'dash' : 'jump') : x < .34 ? 'grab' : x < .7 ? 'dash' : 'jump', late: Math.round((R() - .5) * (b.spun ? 18 : 8) * (1 - s)), tight: R() < (s - .35) * .8 }; if (b.spun && R() < .22 * (1 - s)) e.move = 'none'; m.seen.set(b.id, e); }
     e.last = b.t; if (g.t < e.at || e.move === 'none' || hidden(b)) continue;
     const h = when(g, b, p); if (!h) continue; busy = true; const n = h.n + e.late;
     if (h.boom) { if (p.x > h.x) k.r = true; else k.l = true; if (n < 9) k.dashP = true; }
-    else if (e.move === 'grab' && !p.hold) { if (n <= 9) k.grabP = true; }
+    else if (e.move === 'grab' && !p.hold) { if (n <= (e.tight ? 4 : 9)) k.grabP = true; }
     else if (e.move === 'jump' && h.y > -22 && p.y >= 0) { if (n <= 13) { k.jumpP = k.jump = true; m.jumpHold = 14; } }
     else if (n <= 7) { k.dashP = true; if (b.vx > 0) k.l = true; else k.r = true; }
   }
@@ -154,17 +159,17 @@ function think(g, i, m) {
     let best = null; for (const b of g.balls) if (b.live < 0 && b.held < 0 && (i ? b.x > MID - 4 : b.x < MID + 4)) if (!best || Math.abs(b.x - p.x) < Math.abs(best.x - p.x)) best = b;
     if (best) gx = best.x; m.throwAt = 0;
   } else if (!p.wind) {
-    if (!m.throwAt) { m.throwAt = g.t + Math.round((30 + R() * 80) * (1.35 - .6 * s)); m.hop = R() < .35; }
+    if (!m.throwAt) { m.throwAt = g.t + Math.round((30 + R() * 80) * (1.35 - .6 * s)); m.hop = R() < .35; m.spin = R() < s * .65 ? (R() < .5 ? 1 : -1) : 0; }
     if (g.t >= m.throwAt) {
       if (m.hop && p.y >= 0) { k.jumpP = k.jump = true; m.jumpHold = 16; m.hop = false; m.throwAt = g.t + 3; }
-      else { const a = autoAim(g, p, p.hold), er = (R() - .5) * (.3 - .22 * s), lead = s > .45 ? q.vx * .5 * (s - .3) : 0, ax = a.x + lead; k.thr = { x: ax * Math.cos(er) - a.y * Math.sin(er), y: ax * Math.sin(er) + a.y * Math.cos(er) }; }
+      else { const a = autoAim(g, p, p.hold, m.spin), er = (R() - .5) * (.3 - .22 * s), lead = s > .45 ? q.vx * .5 * (s - .3) : 0, ax = a.x + lead; k.thr = { x: ax * Math.cos(er) - a.y * Math.sin(er), y: ax * Math.sin(er) + a.y * Math.cos(er), spin: m.spin }; }
     }
   }
   if (gx === null) { if (g.t > m.spotT) { m.spotT = g.t + 30 + R() * 60; m.spot = MID + side * (45 + R() * 95); } gx = m.spot; }
   if (Math.abs(gx - p.x) > 5) { if (gx > p.x) k.r = true; else k.l = true; }
   return k;
 }
-function path(g, p, aim) { const b = p.hold; if (!b) return []; const c = Object.assign({}, b, { sim: true }), sp = flight(b.def).sp; let a = aim; if (a) { const m = Math.hypot(a.x, a.y) || 1; a = { x: Math.max(a.x / m * sp, sp * .25), y: a.y / m * sp }; } else a = autoAim(g, p, b); arm(g, p, c, a); const out = []; for (let i = 0; i < 26 && c.live >= 0; i++) { fly(g, c); if (i % 3 === 2) out.push([c.x, c.y]); } return out; }
+function path(g, p, aim, spin = 0) { const b = p.hold; if (!b) return []; const c = Object.assign({}, b, { sim: true }), sp = pace(b, spin); let a = aim; if (a) { const m = Math.hypot(a.x, a.y) || 1; a = { x: Math.max(a.x / m * sp, sp * .25), y: a.y / m * sp }; } else a = autoAim(g, p, b, spin); arm(g, p, c, a, spin); const out = []; for (let i = 0; i < (spin ? 44 : 26) && c.live >= 0; i++) { fly(g, c); if (i % 3 === 2) out.push([c.x, c.y]); } return out; }
 const api = { path, W, MID, T, HAND, TALL, create, step, brain, think, has, hidden, flight, autoAim };
 if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);
