@@ -1,8 +1,9 @@
 {
-const $=s=>document.querySelector(s),main=$('#main'),SECS=25,N=7,MAX=7000;
+const $=s=>document.querySelector(s),main=$('#main'),SECS=25,READY=3,N=7,MAX=7000;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),fmt=n=>n.toLocaleString('en-US');
-const RANKS=[['Initiate','#b5794c'],['Seeker','#e0609a'],['Acolyte','#8f9fe0'],['Sentinel','#95c763'],['Mystic','#ecb63c'],['Ritualist','#ff7379'],['Emissary','#c79bf5'],['Oracle','#d58467'],['Phantom','#bdbdbd'],['Ascendant','#e2b568'],['Eternus','#5ce9a9']];
-const rankOf=t=>RANKS[Math.min(10,Math.floor(t/MAX*11))];
+// Rank for the whole climb. Most runs land near 2,000, so the steps are tighter at the bottom.
+const RANKS=[[0,'Initiate','#b5794c'],[500,'Seeker','#e0609a'],[900,'Acolyte','#8f9fe0'],[1300,'Sentinel','#95c763'],[1700,'Mystic','#ecb63c'],[2150,'Ritualist','#ff7379'],[2600,'Emissary','#c79bf5'],[3100,'Oracle','#d58467'],[3600,'Phantom','#bdbdbd'],[4100,'Ascendant','#e2b568'],[4700,'Eternus','#5ce9a9']];
+const rankOf=t=>RANKS.findLast(r=>t>=r[0]);
 const START=new Date(2026,11,24),today=()=>{const d=new Date();return Math.max(1,Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-START)/864e5)+1)};
 const setFor=n=>DAYS[(n-1)%DAYS.length];
 const read=()=>{try{return JSON.parse(localStorage.getItem('raresouls'))}catch{return null}},write=()=>{if(!S.practice)try{localStorage.setItem('raresouls',JSON.stringify(S))}catch{}};
@@ -12,109 +13,111 @@ const fresh=(day,set,practice)=>({day,set,practice,ans:[],ends:0,on:false});
 const total=()=>S.ans.reduce((a,x)=>a+x[1],0);
 const tint=q=>esc(q).replace(/\b(Weapon|Vitality|Spirit)(?= item)/g,'<span class="$1">$1</span>');
 const dayName=()=>S.practice?'Practice':'Day '+S.day;
+const promptAt=i=>PROMPTS[S.set[i]],tierAt=i=>S.ans[i][0]<0?null:TIERS[tier(S.ans[i][0],promptAt(i))];
+let stopClimb;
 
-function show(html,cls){clearInterval(tick);document.body.className=cls;main.innerHTML=html;fill();$('#top').textContent=cls==='home'?'':`${dayName()} \u00b7 ${fmt(total())} souls`}
+// ---- one badge per tier
+const BADGE=[
+  '<path d="M14 34C14 18 22 10 32 10S50 18 50 34V40H14Z"/><path d="M10 38H54V44H10Z"/><path d="M20 46H44L40 56H24Z"/><path class="k" d="M20 28H29V34H20ZM35 28H44V34H35Z"/>',
+  '<circle cx="32" cy="32" r="22"/><circle class="k" cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="8"/><path class="k" d="M8 49L49 8L56 15L15 56Z"/><path d="M11 50L50 11L53 14L14 53Z"/>',
+  '<path d="M22 6H42L46 24H18Z"/><path d="M10 27H54L50 46H14Z"/><path d="M8 49H56V58H8Z"/><path class="k" d="M25 13H39L36 20H28ZM30 30H34V43H30Z"/>',
+  '<path d="M18 8H46L54 20V32H10V20Z"/><path d="M12 35H22L17 47L20 58H10L7 46ZM42 35H52L57 46L54 58H44L47 47ZM27 35H37V50H27Z"/><path class="k" d="M22 17H42V24H22Z"/>',
+  '<path d="M6 8L20 16H44L58 8L52 26L48 48L32 58L16 48L12 26Z"/><path class="k" d="M18 26L29 31L20 35ZM46 26L35 31L44 35ZM23 42H41L37 49H27Z"/>',
+  '<path d="M32 2L36 14H28ZM32 62L28 50H36ZM2 32L14 28V36ZM62 32L50 36V28ZM11 11L22 17L17 22ZM53 11L47 22L42 17ZM11 53L17 42L22 47ZM53 53L42 47L47 42Z"/><path d="M12 32Q32 10 52 32Q32 54 12 32Z"/><circle class="k" cx="32" cy="32" r="9"/><circle cx="32" cy="32" r="4"/>'];
+const badge=(t,cls='')=>`<svg class="badge ${cls}" viewBox="0 0 64 64" style="fill:${t.c}" aria-hidden="true">${BADGE[TIERS.indexOf(t)]}</svg>`;
+
+function show(html,cls){
+  clearInterval(tick);stopClimb?.();stopClimb=null;document.body.className=cls;main.innerHTML=html;scrollTo(0,0);hud();
+}
+function hud(at=total()){
+  $('#souls').textContent=fmt(at);$('#fill').style.transform=`translateY(${(1-at/MAX)*176}px)`;
+  const n=S.ans.length,now=Math.min(N,/reveal|climb/.test(document.body.className)?n:n+1);
+  $('#pips').innerHTML=S.set.map((_,i)=>`<i style="${i<n?`background:${tierAt(i)?.c||'#4a2a22'}`:''}"${i===now-1?' class="on"':''}></i>`).join('');
+  $('#count').textContent=`${dayName()}, prompt ${now} of 7`;
+}
 function home(){
-  const mid=S.ans.length;
-  show(`<h1>Rare Souls</h1><p class="c">Seven Deadlock prompts, 25 seconds each. The fewer players pick your answer, the more souls it pays.</p>
-  <button class="big" id="go">${mid?'Carry on from prompt '+(mid+1):'Play day '+S.day}</button>`,'home');
+  const mid=S.ans.length;Scene.set(total());
+  show(`<h1>Rare Souls</h1><p class="lead">7 Deadlock prompts, 25 seconds each. Rarer answers climb higher.</p>
+  <button class="big" id="go">${mid?'Carry on from prompt '+(mid+1):'Start the climb'}</button>
+  <p class="lead dim">Day ${S.day}</p>
+  <div class="ladder">${TIERS.map(t=>`<div>${badge(t)}<b style="color:${t.c}">${t.n}</b><span>${fmt(t.pay)}</span></div>`).join('')}</div>`,'home');
   $('#go').onclick=ask;
 }
-function steps(){return'<div id="steps" aria-label="Prompt '+Math.min(N,S.ans.length+1)+' of 7">'+S.set.map((_,i)=>`<i${i<S.ans.length?` style="background:${S.ans[i][1]?'var(--soul)':'var(--red)'}"`:i===S.ans.length?' class="on"':''}></i>`).join('')+'</div>'}
 function ask(){
-  const p=PROMPTS[S.set[S.ans.length]];
-  if(!S.on){S.on=true;S.ends=Date.now()+SECS*1000;write()}
-  show(`${steps()}<h2>${tint(p[0])}</h2><p class="dim">${esc(p[1])}</p>
-  <div id="clock"><i></i></div>
-  <form><input id="guess" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Type ${KIND[p[2]]}" aria-label="Your answer"><button>Lock in</button></form><p id="msg" role="status"></p>`,'play');
-  const g=$('#guess'),m=$('#msg'),bar=$('#clock i');g.focus({preventScroll:true});
-  $('form').onsubmit=e=>{e.preventDefault();if(Date.now()>=S.ends)return lock(-1);const r=check(g.value,p);if(r.ok)return lock(r.id);m.textContent=r.msg;if(r.msg){m.className='';void m.offsetWidth;m.className='shake'}g.select()};
-  const step=()=>{const left=S.ends-Date.now();bar.style.transform=`scaleX(${Math.max(0,left)/SECS/1000})`;$('#clock').className=left<6000?'low':'';if(left<=0)late()};
-  const late=()=>{const r=check(g.value,p);lock(r.ok?r.id:-1)}; // a right answer still in the box when time runs out counts
+  const p=promptAt(S.ans.length);
+  if(!S.on){S.on=true;S.ends=Date.now()+(SECS+READY)*1000;write()}
+  Scene.set(total());
+  show(`<section class="card"><h2>${tint(p[0])}</h2><p class="dim">${esc(p[1])}</p></section>
+  <form><b id="sec"></b><input id="guess" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Type ${KIND[p[2]]}" aria-label="Your answer"><button>Lock in</button></form>
+  <div id="clock"><i></i></div><p id="msg" role="status"></p>`,'play');
+  const g=$('#guess'),m=$('#msg'),bar=$('#clock i');let offer=null;g.focus({preventScroll:true});
+  const say=(html,shake)=>{m.innerHTML=html;if(shake){m.className='';void m.offsetWidth;m.className='shake'}else m.className=''};
+  // a name we filled in counts once it is confirmed, or if time runs out while it stands in the box
+  g.oninput=()=>{if(offer&&g.value!==offer.name){offer=null;say('')}};
+  $('form').onsubmit=e=>{e.preventDefault();
+    if(offer&&g.value===offer.name)return lock(offer.id);
+    const typed=g.value,r=check(typed,p);
+    if(r.ok)return lock(r.id);
+    if(r.fix!=null){offer={id:r.fix,name:NAMES[r.fix][0]};g.value=offer.name;say(`<span>\u201c${esc(typed.trim())}\u201d filled in as <b>${esc(offer.name)}</b></span><small>Press Lock in again to confirm, or keep typing.</small>`);return}
+    say(esc(r.msg),!!r.msg);g.select()};
+  const step=()=>{const left=S.ends-Date.now(),wait=left>SECS*1000;
+    bar.style.transform=`scaleX(${Math.min(1,Math.max(0,left)/SECS/1000)})`;$('#sec').textContent=Math.min(SECS,Math.max(0,Math.ceil(left/1000)));
+    document.body.classList.toggle('low',left<6000);document.body.classList.toggle('wait',wait);
+    if(wait&&!m.textContent)m.innerHTML=`<i class="soon">The clock starts in ${Math.ceil(left/1000)-SECS}</i>`;else if(m.querySelector('.soon'))m.innerHTML=wait?`<i class="soon">The clock starts in ${Math.ceil(left/1000)-SECS}</i>`:'';
+    if(left<=0){if(offer&&g.value===offer.name)return lock(offer.id);const r=check(g.value,p);lock(r.ok?r.id:r.sure?r.fix:-1)}};
   tick=setInterval(step,100);step();
 }
 function lock(id){
   if(!S.on)return;
-  const p=PROMPTS[S.set[S.ans.length]];
-  S.ans.push([id,id<0?0:points(id,p)]);S.on=false;write();reveal(true);
+  const p=promptAt(S.ans.length),from=total(),pay=id<0?0:points(id,p);
+  S.ans.push([id,pay]);S.on=false;write();
+  if(!pay)return reveal();
+  show('','climb');hud(from);
+  const t0=performance.now(),count=setInterval(()=>{$('#souls').textContent=fmt(Math.round(from+pay*(1-(1-Math.min(1,(performance.now()-t0)/(900+pay*1.3)))**3)))},40);
+  const stop=Scene.climb(from,pay,NAMES[id][0],TIERS,()=>{clearInterval(count);stopClimb=null;reveal()});
+  if(stop)stopClimb=()=>{clearInterval(count);stop()};
 }
-function reveal(first){
-  const i=S.ans.length-1,p=PROMPTS[S.set[i]],[id,pay]=S.ans[i],v=p[3],best=v.filter(x=>points(x,p)===1000).map(x=>NAMES[x][0]),last=S.ans.length===N;
-  const word=pay>=950?'Almost nobody picks it':pay>=750?'Very rare':pay>=500?'Rare':pay>=250?'Fairly common':'Everybody picks it';
-  show(`${steps()}<p class="dim">${tint(p[0])}</p>
-  <h2>${id<0?'Out of time':esc(NAMES[id][0])}</h2>${id<0||NAMES[id][1]==='hero'?'':`<p class="dim">${esc(NAMES[id][2])}</p>`}
-  <p class="pay">${id<0?'0':'+'+fmt(pay)} <small>souls</small></p>
-  ${id<0?'':`<div class="bar" role="img" aria-label="${word}"><i style="left:${Math.min(99,Math.max(1,(pay-100)/9))}%"></i></div><div class="ends"><span>Picked most</span><b>${word}</b><span>Picked least</span></div>`}
-  <p>${pay===1000?'You found the rarest answer.':`The rarest ${best.length>1?'answers were':'answer was'} <b>${esc(best.slice(0,4).join(', '))}</b>.`} ${v.length} answers fit.</p>
-  <button class="big" id="next">${last?'See your rank':'Next prompt'}</button>`,'play');
-  if(first&&pay)souls(pay);
+function reveal(){
+  const i=S.ans.length-1,p=promptAt(i),[id,pay]=S.ans[i],v=p[3],t=tierAt(i),last=S.ans.length===N;
+  Scene.set(total());
+  const place=id<0?0:v.filter(x=>NAMES[x][3]>NAMES[id][3]).length+1;
+  show(`<section class="out">${t?`${badge(t,'pop')}<p class="tier" style="color:${t.c}">${t.n}</p><p class="said">${esc(NAMES[id][0])}</p>
+    <p class="pay" style="color:${t.c}">+${fmt(pay)} <small>souls</small></p><p class="dim">${t.line}</p><p class="dim small">Number ${place} of ${v.length} in popularity${NAMES[id][1]==='hero'?'':'. '+esc(NAMES[id][2])}</p>`
+    :`<p class="tier" style="color:#ff7a5c">Unsecured</p><p class="said">No answer</p><p class="pay" style="color:#b9b6a0">+0 <small>souls</small></p><p class="dim">The clock beat you to it.</p>`}
+  <button class="big" id="next">${last?'See your rank':'Keep climbing'}</button></section>`,'reveal');
   const n=$('#next');n.onclick=last?end:ask;setTimeout(()=>n.isConnected&&n.focus({preventScroll:true}),350);
 }
 function shareText(){
-  const t=total(),sq=S.ans.map(a=>a[1]>=950?'\u{1F48E}':a[1]>=600?'\u{1F7E9}':a[1]>=300?'\u{1F7E8}':a[1]?'\u{1F7E7}':'\u2B1B').join('');
-  return`Rare Souls ${dayName().toLowerCase()}: ${fmt(t)} / 7,000\n${sq}\nRank: ${rankOf(t)[0]}`;
+  const t=total();
+  return`Rare Souls ${dayName().toLowerCase()}\n${S.ans.map((_,i)=>tierAt(i)?.e||'\u2B1B').join('')}\n${fmt(t)} / 7,000 souls, ${rankOf(t)[1]}`;
 }
 function end(){
-  const t=total(),[r,c]=rankOf(t);
-  show(`<p class="c dim">${S.practice?'Practice run':'Day '+S.day}</p><p class="rank c" style="color:${c}">${r}</p><p class="c" style="font-size:22px">${fmt(t)} of 7,000 souls</p>
-  <div class="row"><button class="big" id="copy">Copy result</button><button class="big alt" id="prac">Practice run</button>${S.practice?'<button class="big alt" id="back">Back to today</button>':''}</div>
-  <p class="c dim" id="wait" style="margin:16px 0 22px"></p>
-  <h2>Every answer that counted</h2><p class="dim">Open a prompt to see the full list and what each one paid.</p>
-  ${S.set.map((q,i)=>{const p=PROMPTS[q],[id,pay]=S.ans[i];return`<details><summary><span>${tint(p[0])}</span><b>${id<0?'No answer':esc(NAMES[id][0])}</b><em>${fmt(pay)}</em></summary><ol>${[...p[3]].sort((a,b)=>points(b,p)-points(a,p)).map(x=>`<li${x===id?' class="me"':''}><span>${esc(NAMES[x][0])}</span><span>${fmt(points(x,p))}</span></li>`).join('')}</ol></details>`}).join('')}`,'done');
+  const t=total(),[,r,c]=rankOf(t);Scene.set(t);
+  if(!S.practice)try{const d=new Date();localStorage.setItem('daily-done-rare-souls',`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`)}catch{}
+  show(`<section class="card end"><p class="dim">${S.practice?'Practice climb':'Day '+S.day}</p><p class="score">${fmt(t)}<small> of 7,000 souls</small></p><p class="rank" style="color:${c}">${r}</p>
+  <div class="row"><button class="big" id="copy">Copy result</button><button class="big alt" id="prac">Endless climb</button>${S.practice?'<button class="big alt" id="back">Back to today</button>':''}</div><p class="dim" id="wait"></p></section>
+  <section class="card"><h2>Your climb</h2><div class="log">${[...TIERS].reverse().filter(x=>x.pay!==150).map(x=>`<u style="bottom:${x.pay/10}%"><span>${x.n}</span></u>`).join('')}${S.ans.map((a,i)=>{const x=tierAt(i);return`<div style="left:${22+i*11.6}%;height:${a[1]/10}%;${x?`background:${x.c}`:''}">${x?badge(x):''}<span>${i+1}</span></div>`}).join('')}</div></section>
+  <section class="card"><h2>Every answer</h2><p class="dim">Tap a prompt to see what else fit.</p>
+  ${S.set.map((_,i)=>{const p=promptAt(i),[id,pay]=S.ans[i],x=tierAt(i);return`<details><summary><span>${tint(p[0])}</span><b>${id<0?'No answer':esc(NAMES[id][0])}</b><em style="${x?`color:${x.c}`:''}">${fmt(pay)}</em></summary>${[...TIERS].reverse().map(k=>{const a=p[3].filter(q=>TIERS[tier(q,p)]===k);return a.length?`<p class="fits">${badge(k)}<span><b style="color:${k.c}">${k.n}</b> ${a.map(q=>q===id?`<mark>${esc(NAMES[q][0])}</mark>`:esc(NAMES[q][0])).join(', ')}</span></p>`:''}).join('')}</details>`}).join('')}</section>`,'done');
   $('#copy').onclick=async e=>{try{await navigator.clipboard.writeText(shareText());e.target.textContent='Copied'}catch{$('#wait').textContent=shareText()}};
   $('#prac').onclick=()=>{ // never spoils the next few days
     const n=today(),skip=new Set([0,1,2,3,4].flatMap(k=>setFor(n+k))),pool=PROMPTS.map((_,i)=>i).filter(i=>!skip.has(i)),set=[];
     while(set.length<N)set.push(...pool.splice(Math.floor(Math.random()*pool.length),1));
     S=fresh(0,set,true);ask()};
   if(S.practice)$('#back').onclick=load;
-  const w=()=>{const d=new Date(),m=Math.ceil((new Date(d.getFullYear(),d.getMonth(),d.getDate()+1)-d)/6e4);$('#wait').textContent=`Next set in ${Math.floor(m/60)}h ${m%60}m`};
+  const w=()=>{const d=new Date(),m=Math.ceil((new Date(d.getFullYear(),d.getMonth(),d.getDate()+1)-d)/6e4);$('#wait').textContent=`Next climb in ${Math.floor(m/60)}h ${m%60}m`};
   if(!S.practice){w();tick=setInterval(w,30000)}
 }
 function load(){
   const old=read(),n=today();
   S=old&&old.day===n&&Array.isArray(old.ans)&&old.set?.join()===setFor(n).join()?old:fresh(n,setFor(n),false);
+  S.ans=S.ans.map(([id],i)=>[id,id<0?0:points(id,promptAt(i))]); // runs saved before the tiers get today's scoring
   route();
 }
 function route(){if(S.ans.length>=N)end();else if(S.on)ask();else home()}
-
-// ---- the picture: a city at night and the urn that fills with your souls
-function draw(){
-  let r=7;const rnd=()=>(r=r*16807%2147483647)/2147483647;
-  const rays=[...Array(25)].map((_,i)=>{const a=Math.PI*(i/24),b=a+Math.PI/50,f=(x,d)=>`${600-Math.cos(x)*d} ${430-Math.sin(x)*d}`;return`<path d="M600 430L${f(a,3000)}L${f(b,3000)}Z"/>`}).join('');
-  const tower=(x,w,h,top)=>{ // setback skyscraper, base first
-    let s='',y=560,ww=w,hh=h;for(let k=0;k<3;k++){const part=k===0?.6:.2;s+=`M${x+(w-ww)/2} ${y}h${ww}v${-hh*part}h${-ww}Z`;y-=hh*part;ww*=.68}
-    return s+(top?`M${x+w/2-3} ${y}h6v-46h-6Z`:'')};
-  const row=(n,lo,hi,w0,w1,c,lit)=>{let x=-1900,s='',w='';while(x<3100){const ww=w0+rnd()*(w1-w0),h=(lo+rnd()*(hi-lo))*(1-.45*Math.exp(-(((x+ww/2-600)/190)**2)));s+=tower(x,ww,h,rnd()>.55);
-      if(lit)for(let wy=560-h*.56;wy<540;wy+=19)for(let wx=x+9;wx<x+ww-10;wx+=14)if(rnd()<.24)w+=`M${wx.toFixed(0)} ${wy.toFixed(0)}h5v9h-5Z`;x+=ww+2+rnd()*8}
-    return`<path fill="${c}" d="${s}"/>${lit?`<path fill="${lit}" d="${w}"/>`:''}`};
-  const urn='M548 262C500 286 490 338 520 384C536 408 556 420 562 436H638C644 420 664 408 680 384C710 338 700 286 652 262Z';
-  $('#art').innerHTML=`<defs>
-  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#0a1710"/><stop offset="1" stop-color="#1f5a3b"/></linearGradient>
-  <radialGradient id="glow"><stop stop-color="#70f8c1" stop-opacity=".62"/><stop offset="1" stop-color="#70f8c1" stop-opacity="0"/></radialGradient>
-  <linearGradient id="metal"><stop stop-color="#6b5423"/><stop offset=".35" stop-color="#e5c46b"/><stop offset=".62" stop-color="#a97f35"/><stop offset="1" stop-color="#3f3014"/></linearGradient>
-  <linearGradient id="soul" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#c9ffe6"/><stop offset=".25" stop-color="#70f8c1"/><stop offset="1" stop-color="#1f8a5c"/></linearGradient>
-  <clipPath id="in"><path d="${urn}"/></clipPath></defs>
-  <rect x="-1900" width="5000" height="560" fill="url(#sky)"/><g fill="#5fe69e" opacity=".1">${rays}</g>
-  ${row(0,210,400,60,110,'#1c4a33')}${row(0,130,300,70,130,'#12301f','#8fd9a4')}
-  <circle cx="600" cy="340" r="250" fill="url(#glow)"/>
-  ${row(0,40,120,90,170,'#0a1710','#f0cf7a')}
-  <path fill="#07100b" d="M440 560V520H470V494H500V470H700V494H730V520H760V560Z"/><path fill="#2b7047" d="M500 470H700V475H500ZM470 494H500V498H470ZM700 494H730V498H700ZM440 520H470V524H440ZM730 520H760V524H730Z"/>
-  <path fill="none" stroke="url(#metal)" stroke-width="13" d="M524 290C462 268 452 352 514 368M676 290C738 268 748 352 686 368"/>
-  <path fill="#0c1b13" d="${urn}"/><g clip-path="url(#in)"><g id="fill"><path fill="url(#soul)" d="M470 262Q502 252 535 262T600 262T665 262T730 262V640H470Z"/></g><path fill="#fff" opacity=".14" d="M520 270C498 310 504 356 534 396L546 392C520 352 516 312 540 268Z"/></g>
-  <path fill="none" stroke="url(#metal)" stroke-width="10" d="${urn}"/>
-  <path fill="url(#metal)" d="M534 246H666L656 266H544ZM552 436H648L668 470H532ZM556 228H644V246H556Z"/><path fill="#ffe9a8" d="M534 246H666V249H534ZM552 436H648V439H552Z"/>
-  <path fill="none" stroke="url(#metal)" stroke-width="5" d="M600 300V398M600 300L560 340L600 398L640 340Z"/><g id="fly"></g>`;
-}
-function fill(){const y=(1-total()/MAX)*176;$('#fill').style.transform=`translateY(${y}px)`}
-function souls(pay){
-  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
-  const k=3+Math.round(pay/90);$('#fly').innerHTML=[...Array(k)].map((_,i)=>{const a=Math.random()*Math.PI,d=230+Math.random()*260,x=600-Math.cos(a)*d,y=230-Math.sin(a)*d*.45;return`<circle class="rise" cx="${x}" cy="${y}" r="${5+Math.random()*7}" fill="#a9ffdc" style="--x:${600-x}px;--y:${236-y}px;animation-delay:${i*45}ms"/>`}).join('');
-  setTimeout(()=>{$('#fly').innerHTML=''},2200);
-}
 const info=$('#info');$('#how').onclick=()=>{info.showModal();info.scrollTop=0};$('#shut').onclick=()=>info.close();
-const fit=()=>{const b=$('#scene'),w=560*b.clientWidth/b.clientHeight;if(w)$('#art').setAttribute('viewBox',`${600-w/2} 0 ${w} 560`)};
-draw();fit();new ResizeObserver(fit).observe($('#scene')); // the urn always fits, however wide the window
+$('#tiers').innerHTML=TIERS.map(t=>`<li>${badge(t)}<b style="color:${t.c}">${t.n}</b><span>${fmt(t.pay)}</span></li>`).join('');
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({S,typed:$('#guess')?.value||''}));
-const boot=d=>{if(d?.S?.set&&(d.S.practice||d.S.day===today())){S=d.S;route();if(d.typed&&$('#guess'))$('#guess').value=d.typed}else load()};
+const boot=d=>{if(d?.S?.set&&(d.S.practice||d.S.day===today()&&d.S.set.join()===setFor(d.S.day).join())){S=d.S;route();if(d.typed&&$('#guess'))$('#guess').value=d.typed}else load()};
 if(hot?.ready)hot.ready(boot);else boot(hot?.data);
 }

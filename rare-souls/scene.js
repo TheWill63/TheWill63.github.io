@@ -45,7 +45,7 @@ const Scene=(()=>{
     // moon
     {const y=H*.3+(cam-5000)*.35,x=W*.8;if(y>-90&&y<H+90&&cam>2400){g.fillStyle='#dff5d8';g.globalAlpha=Math.min(1,(cam-2400)/1200);g.beginPath();g.arc(x,y,46,0,7);g.fill();g.globalAlpha*=.18;g.fillStyle='#0a1710';for(const[a,b,r]of[[-14,-10,10],[12,8,14],[-8,20,6]]){g.beginPath();g.arc(x+a,y+b,r,0,7);g.fill()}g.globalAlpha=1}}
     // cloud banks
-    for(let i=0;i<9;i++){const y=at(4350+i*95),x=((i*.37+.1)%1)*W*1.2-W*.1;if(y<-60||y>H+60)continue;g.fillStyle=i%2?'#2a5c44':'#1c4532';g.globalAlpha=.75;for(const[a,b,r]of[[0,0,30],[38,-13,38],[84,-5,33],[126,4,24],[-32,6,20]]){g.beginPath();g.arc(x+a,y+b,r,0,7);g.fill()}g.fillRect(x-50,y+2,198,26);g.globalAlpha=1}
+    for(let i=0;i<9;i++){const y=at(4350+i*95),x=((i*.37+.1)%1)*W*1.2-W*.1;if(y<-60||y>H+60)continue;g.fillStyle=i%2?'#1f4a37':'#17382a';for(const[a,b,r]of[[0,0,30],[38,-13,38],[84,-5,33],[126,4,24],[-32,6,20]]){g.beginPath();g.arc(x+a,y+b,r,0,7);g.fill()}g.fillRect(x-50,y+2,198,26);g.globalAlpha=1}
   }
   function patron(){
     const y=H*.42+(cam-TOP)*.42,x=W/2;if(y<-420)return;
@@ -73,7 +73,7 @@ const Scene=(()=>{
     landmarks();wall(-1);wall(1);
     for(const b of near)draw1(b,H*.86+cam,'#08130d','#f0cf7a',.2);
     const gy=at(0);if(gy<H){g.fillStyle='#060d09';g.fillRect(0,gy,W,H-gy);g.fillStyle='#1d4631';g.fillRect(0,gy,W,3)}
-    if(lines){g.textBaseline='bottom';for(const l of lines){const y=at(l.y);if(y<-20||y>H+20)continue;const on=cam+1>=l.y-lines.base*0&&l.pass;g.globalAlpha=on?1:.5;g.strokeStyle=on?l.c:'#7fa08d';g.lineWidth=on?3:1.5;g.setLineDash(on?[]:[7,7]);g.beginPath();g.moveTo(W*.06,y);g.lineTo(W*.94,y);g.stroke();g.setLineDash([]);g.fillStyle=on?l.c:'#cfe0d5';g.font=`600 ${W<600?17:21}px VALVEOracle,"Goudy Bookletter 1911",serif`;g.textAlign='right';g.fillText(`${l.n}  ${l.pay.toLocaleString('en-US')}`,W*.94,y-4);g.globalAlpha=1}}
+    if(lines){g.textBaseline='bottom';for(const l of lines){const y=at(l.y);if(y<-20||y>H+20)continue;const on=l.pass;g.globalAlpha=on?1:.75;g.strokeStyle=on?l.c:'#7fa08d';g.lineWidth=on?3:1.5;g.setLineDash(on?[]:[7,7]);g.beginPath();g.moveTo(W*.06,y);g.lineTo(W*.94,y);g.stroke();g.setLineDash([]);g.fillStyle=on?l.c:'#cfe0d5';g.font=`600 ${W<600?17:21}px VALVEOracle,"Goudy Bookletter 1911",serif`;g.textAlign='right';const s=`${l.n}  ${l.pay.toLocaleString('en-US')}`,w=g.measureText(s).width;g.fillStyle='#07120c';g.fillRect(W*.94-w-10,y-30,w+10,29);g.fillStyle=on?l.c:'#cfe0d5';g.fillText(s,W*.94-5,y-3);g.globalAlpha=1}}
     if(chip){const f=`600 ${W<600?24:32}px VALVEOracle,"Goudy Bookletter 1911",serif`;g.font=f;g.textAlign='center';g.textBaseline='middle';const w=g.measureText(chip).width+44,y=H*.86;g.shadowColor='#70f8c1';g.shadowBlur=30;g.fillStyle='#ffefd7';g.fillRect(W/2-w/2,y-28,w,56);g.shadowBlur=0;g.fillStyle='#0b1f15';g.fillText(chip,W/2,y+2)}
   }
   const dots=[...Array(26)].map(()=>({x:Math.random(),y:Math.random(),r:1.5+Math.random()*3,v:.2+Math.random()*.5,p:Math.random()*6}));
