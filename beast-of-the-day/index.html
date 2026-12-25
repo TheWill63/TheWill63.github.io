@@ -68,7 +68,7 @@ dialog h2{font-size:26px}dialog li{margin:7px 0}dialog ul{padding-left:20px}.rin
 <p>Each element is strong against the next one:</p><div class="ring" id="ring"></div>
 <div class="row"><button class="btn" id="ok">Play</button></div></dialog>
 <dialog id="tr"><h2>Your troupe</h2><p id="trsub"></p><div id="album"></div><div class="row"><button class="btn" id="trok">Close</button></div></dialog>
-<script src="engine.js"></script><script src="days.js"></script>
+<script src="engine.js?v=e6911f0e"></script><script src="days.js?v=a725af83"></script>
 <script>
 {
 const $ = i => document.getElementById(i), LINK = location.hostname.endsWith('github.io') ? location.origin + location.pathname : 'https://thewill63.github.io/beast-of-the-day/';
@@ -226,4 +226,4 @@ $('help').onclick = () => $('rules').showModal();
 $('ok').onclick = () => { $('rules').close(); save.seen = 1; keep(); };
 begin(); if (!save.seen) $('rules').showModal();
 }
-</script><script src="../bar.js"></script></body></html>
+</script><script src="../bar.js?v=494b6edc"></script></body></html>
