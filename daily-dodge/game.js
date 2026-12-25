@@ -50,26 +50,32 @@ function music(on) { if (song) { try { song.stop(); } catch (e) {} song = null; 
 // ---------- a match ----------
 let G = null, ai0 = null, ai1 = null, mode = 'demo', info = {}, fx = [], shake = 0, paused = false, clock = 0, said = 0;
 const K = { l: false, r: false, jump: false }; let jumpP = false, dashP = false, grabP = false, thr = null, aiming = null;
+let online = null; // the online match, when there is one (online.js)
 function start(m, o) {
   mode = m; info = o; const r = B.rng(o.seed); G = C.create({ ballA: o.a, ballB: o.b, hp0: o.hp0, hp1: o.hp1, rand: r, wind1: Math.round(32 - 14 * o.skill) });
-  ai1 = C.brain(o.skill, r); ai0 = m === 'demo' ? C.brain(.6, r) : null; if (o.hp0 && m === 'endless') G.p[0].max = 5; fx = []; paused = false; said = 0; clock = 0; aiming = thr = null; jumpP = dashP = grabP = false; K.l = K.r = K.jump = false;
+  ai1 = C.brain(o.skill, r); ai0 = m === 'demo' ? C.brain(.6, r) : null; if (o.hp0 && m === 'endless') G.p[0].max = 5; fx = []; paused = false; said = 0; clock = 0; aiming = thr = null; jumpP = dashP = grabP = false; K.l = K.r = K.jump = false; dark = 0;
   document.body.classList.toggle('play', m !== 'demo'); $('hud').hidden = m === 'demo'; if (m !== 'demo') { show(null); if (!song) music(true); say(o.say || 'Dodge!', 1000); } else music(false); size();
 }
 const demo = () => { const b = B.ballOfDay(today()); start('demo', { a: b, b, seed: 7 + Math.floor(Math.random() * 999), skill: .6 }); };
 let sayT = 0; function say(t, ms) { $('msg').textContent = t; $('msg').hidden = false; clearTimeout(sayT); sayT = setTimeout(() => { $('msg').hidden = true; }, ms); }
 const add = (k, x, y, o) => fx.push(Object.assign({ k, x, y, t: 0 }, o));
 function tick() {
+  if (online) return online.tick();
   const p = G.p[0]; let a; if (ai0) a = C.think(G, 0, ai0); else { a = { l: K.l, r: K.r, jump: K.jump, jumpP, dashP, grabP, thr, aim: steady() }; if (G.stop <= 0) { jumpP = dashP = grabP = false; if (p.hold && !p.wind) thr = null; } }
   C.step(G, a, G.stop > 0 ? null : C.think(G, 1, ai1)); if (!p.hold) thr = null; const live = mode !== 'demo', q = live ? snd : () => {};
-  for (const e of G.ev) { switch (e.k) {
-    case 'throw': q('throw'); break; case 'wind': if (e.i) q('windup'); break; case 'jump': if (!e.i) q('jump'); add('fx_puff', e.x, -4, { s: .5 }); break; case 'land': add('fx_puff', e.x, -4, { s: .5 }); break;
+  for (const e of G.ev) show1(e, live, q);
+  if (G.over >= 0 && G.overT > 85) { if (mode === 'demo') demo(); else finish(); }
+}
+function show1(e, live, q) { // sounds, dust and words for one thing that happened
+  switch (e.k) {
+    case 'throw': q('throw'); if (live && e.i && G.p[0].dizzy > 100) say('Dizzy!', 800); break; case 'wind': if (e.i) q('windup'); break; case 'jump': if (!e.i) q('jump'); add('fx_puff', e.x, -4, { s: .5 }); break; case 'land': add('fx_puff', e.x, -4, { s: .5 }); break;
     case 'dash': q('dodge'); add('fx_puff', e.x, e.y - 8, { s: .8 }); break; case 'bounce': q('bounce'); add('fx_puff', e.x, e.y + 5, { s: .4 }); break; case 'puff': add('fx_puff', e.x, e.y, { s: .6 }); break;
     case 'hit': q('hit'); add('fx_hit', e.x, e.y, { s: 1.5 }); shake = 7; if (live && e.i) { quest('hit', 1); if (e.air) quest('airhit', 1); } break;
     case 'catch': q('catch'); if (e.perfect && live && !S.mute && ac && !raw.has('snd_catch')) tone(880 + e.heat * 220, .16, .22, 'triangle', .25); add('fx_hit', e.x, e.y, { s: e.perfect ? 1.8 : 1 }); shake = 5; if (live) { say(e.i ? e.perfect ? 'They caught it. It\'s hot!' : 'They caught it!' : e.perfect ? ['Perfect!', 'Perfect! x2', 'Perfect! x3'][e.heat - 1] : 'Caught it!', 900); if (!e.i) quest('catch', 1); } break;
     case 'clash': q('hit'); add('fx_hit', e.x, e.y, { s: 1.4 }); shake = 6; if (live) say('Clash!', 800); break;
-    case 'dodge': if (live && !e.i) quest('dodge', 1); break; case 'boom': q('boom'); add('fx_boom', e.x, e.y - 6, { s: 1.2 }); shake = 9; break; case 'ko': if (live) say(e.i ? 'You got them!' : 'You\'re out!', 1500); break; } }
-  if (G.over >= 0 && G.overT > 85) { if (mode === 'demo') demo(); else finish(); }
-}
+    case 'dodge': if (live && !e.i) quest('dodge', 1); break; case 'boom': q('boom'); add('fx_boom', e.x, e.y - 6, { s: 1.2 }); shake = 9; break; case 'ko': if (live && !online) say(e.i ? 'You got them!' : 'You\'re out!', 1500); break;
+    case 'steal': q('unlock'); add('ui_heart', e.x, e.y, { rise: 40 }); if (live) say(e.i ? 'They stole a heart!' : 'Heart stolen!', 900); break; case 'hatch': q('bounce'); add('fx_puff', e.x, e.y, { s: 1 }); break; case 'slip': q('bounce'); add('fx_puff', e.x, e.y, { s: .8 }); if (live && !e.i) say('Slipped! Again!', 700); break;
+    case 'pull': q('windup'); break; case 'wrap': q('dodge'); add('fx_puff', e.x, e.y, { s: .8 }); break; } }
 function finish() {
   const p = G.p[0], won = G.over === 0, secs = G.t / 60, m = mode, o = info;
   if (won) { quest('ko', 1); if (!p.taken) quest('perfect', 1); if (p.hp === 1) quest('lasthp', 1); if (secs < 25) quest('fast', 1); }
@@ -79,7 +85,7 @@ function finish() {
   else { snd(won ? 'win' : 'lose'); demo(); sheet(o.a, won ? 'You win' : 'You lose', `That fight took ${Math.round(secs)} seconds.`, '', [['Again', 'go', () => test(o.a, o.skill)], ['Workshop', '', () => openWork()]]); }
 }
 const test = (b, k) => start('test', { a: b, b, seed: Date.now() % 1e6, skill: k });
-function rival(n, hp, mineBall) { const r = B.rng(Date.now() % 1e9 + n), pool = B.DAILY.slice(0, Math.max(15, today())); start('endless', { n, a: mineBall, b: pool[Math.floor(r() * pool.length)], hp0: hp, hp1: 3, skill: Math.min(.95, .22 + n * .07), seed: Math.floor(r() * 1e9), say: `Rival ${n + 1}` }); }
+function rival(n, hp, mineBall) { const r = B.rng(Date.now() % 1e9 + n), pool = B.DAILY.slice(0, Math.max(25, today())); start('endless', { n, a: mineBall, b: pool[Math.floor(r() * pool.length)], hp0: hp, hp1: 3, skill: Math.min(.95, .22 + n * .07), seed: Math.floor(r() * 1e9), say: `Rival ${n + 1}` }); }
 
 // ---------- side quests ----------
 const goal = b => b.quest[1];
@@ -89,7 +95,7 @@ let toastT = 0; function toast(t) { $('toast').textContent = t; $('toast').hidde
 function takeQuest(b) { S.quest = { id: b.id, n: b.quest[0] === 'streak' ? S.streak : 0 }; save(); if (b.quest[0] === 'streak') { const m = mode; mode = 'demo'; quest('streak'); mode = m; } }
 
 // ---------- screens ----------
-const SHEETS = ['title', 'pre', 'over', 'paused', 'locker', 'work']; function show(id) { for (const s of SHEETS) $(s).hidden = s !== id; if (id) $(id).scrollTop = 0; }
+const SHEETS = ['title', 'pre', 'over', 'paused', 'locker', 'work', 'vs']; function show(id) { for (const s of SHEETS) $(s).hidden = s !== id; if (id) $(id).scrollTop = 0; }
 function ballPic(k, b, r) { const x = k.getContext('2d'); x.clearRect(0, 0, k.width, k.height); drawBall(x, b, k.width / 2, k.height / 2, r || k.width * .42 * Math.min(1, .55 + .33 * (b.size || 1)), 0); }
 function home() { if (mode !== 'demo') demo(); const n = today(), b = B.ballOfDay(n), d = S.days[n]; $('tday').textContent = `Day ${n}`; $('tname').textContent = b.name; $('tblurb').textContent = b.blurb; ballPic($('tball'), b);
   const done = d && (d.won || d.tries.length >= TRIES); $('play').textContent = done ? 'See today\'s result' : d ? `Try ${d.tries.length + 1} of ${TRIES}` : 'Fight for this ball'; $('bend').textContent = S.best ? `Endless (best ${S.best})` : 'Endless'; show('title'); }
@@ -152,19 +158,21 @@ const hold = (id, dn, up) => { const el = $(id); el.onpointerdown = e => { grabP
 hold('J', () => { jumpP = K.jump = true; }, () => { K.jump = false; }); hold('D', () => { dashP = true; });
 const A = $('act'); const fresh = () => G.t - G.p[0].got < 11; // a catch press that lands just after picking a ball up must not throw it away
 hold('act', e => { if (G.p[0].hold) aiming = { id: e.pointerId, x: e.clientX, y: e.clientY, v: null, soft: fresh(), at: performance.now() }; else grabP = true; }, e => { if (aiming && aiming.id === e.pointerId) { if (e.type === 'pointercancel') aiming = null; else release(aiming.v); } $('knob').hidden = true; });
-A.onpointermove = e => { if (!aiming || aiming.id !== e.pointerId) return; const x = e.clientX - aiming.x, y = e.clientY - aiming.y, m = Math.hypot(x, y); aiming.v = m > 26 ? { x: Math.max(x, m * .15), y } : null; const k = Math.min(1, 44 / (m || 1)); $('knob').hidden = m <= 26; $('knob').style.transform = `translate(${x * k}px,${y * k}px)`; };
+A.onpointermove = e => { if (!aiming || aiming.id !== e.pointerId) return; const x = e.clientX - aiming.x, y = e.clientY - aiming.y, m = Math.hypot(x, y); aiming.v = m > 22 ? { x: Math.max(x, m * .15), y } : null; const k = Math.min(1, 44 / (m || 1)); $('knob').hidden = m <= 22; $('knob').style.transform = `translate(${x * k}px,${y * k}px)`; };
+// While a match is on, nothing on the page may scroll, zoom or bounce under a thumb.
+document.addEventListener('touchmove', e => { if (document.body.classList.contains('play') && !e.target.closest?.('.sheet') && e.cancelable) e.preventDefault(); }, { passive: false }); for (const n of ['gesturestart', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
 $('pad').addEventListener('touchstart', e => e.preventDefault(), { passive: false }); $('pad').addEventListener('contextmenu', e => e.preventDefault());
 const world = e => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) * dpr - ox) / s, y: ((e.clientY - r.top) * dpr - oy) / s }; };
 const mouseAim = e => { const p = G.p[0], w = world(e); return { x: Math.max(6, w.x - p.x - 10), y: w.y - p.y + C.HAND }; };
 cv.onpointerdown = e => { if (mode === 'demo' || e.pointerType !== 'mouse') return; if (e.button === 2) { dashP = true; return; } if (G.p[0].hold) aiming = { id: e.pointerId, v: mouseAim(e), at: performance.now(), mouse: true }; else grabP = true; };
 cv.onpointermove = e => { if (aiming && aiming.id === e.pointerId) aiming.v = mouseAim(e); }; cv.onpointerup = e => { if (aiming && aiming.id === e.pointerId) release(aiming.v); }; cv.oncontextmenu = e => e.preventDefault();
 const KEYS = { KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyW: 'jump', ArrowUp: 'jump', Space: 'jump' };
-addEventListener('keydown', e => { if (mode === 'demo' || e.target.closest?.('input,select')) return; if (e.code === 'Escape') return pause(!paused); if (paused) return; const k = KEYS[e.code]; if (k) { e.preventDefault(); if (!e.repeat) { K[k] = true; if (k === 'jump') jumpP = true; } } else if (!e.repeat && (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyK')) dashP = true; else if (!e.repeat && (e.code === 'KeyJ' || e.code === 'KeyX')) act(); });
+addEventListener('keydown', e => { if (mode === 'demo' || e.target.closest?.('input,select')) return; if (e.code === 'Escape') return pause($('paused').hidden); if (paused) return; const k = KEYS[e.code]; if (k) { e.preventDefault(); if (!e.repeat) { K[k] = true; if (k === 'jump') jumpP = true; } } else if (!e.repeat && (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyK')) dashP = true; else if (!e.repeat && (e.code === 'KeyJ' || e.code === 'KeyX')) act(); });
 addEventListener('keyup', e => { if ((e.code === 'KeyJ' || e.code === 'KeyX') && aiming?.id === 'key') release(null); const k = KEYS[e.code]; if (k) { if (k !== 'jump') { leaned = k === 'r' ? 1 : -1; leanedAt = performance.now(); } K[k] = false; } });
-function pause(v) { if (mode === 'demo') return; paused = v; $('pnote').textContent = mode === 'daily' ? 'Quitting uses up this try.' : ''; $('mute').textContent = S.mute ? 'Sound off' : 'Sound on'; show(v ? 'paused' : null); music(!v); dirs.clear(); setDirs(); K.jump = false; aiming = null; }
+function pause(v) { if (mode === 'demo') return; paused = v && !online; $('ptitle').textContent = online ? 'Still playing' : 'Paused'; $('pnote').textContent = mode === 'daily' ? 'Quitting uses up this try.' : online ? 'Your friend can still hit you while this is open.' : ''; $('mute').textContent = S.mute ? 'Sound off' : 'Sound on'; show(v ? 'paused' : null); music(!v); dirs.clear(); setDirs(); K.jump = false; aiming = null; }
 $('pause').onclick = () => { pause(true); $('pause').blur(); }; $('resume').onclick = () => pause(false); $('mute').onclick = () => { S.mute = !S.mute; save(); $('mute').textContent = S.mute ? 'Sound off' : 'Sound on'; };
-$('quit').onclick = () => { if (mode === 'daily') { G.over = 1; paused = false; finish(); } else if (mode === 'endless') { const { n, a } = info; demo(); endlessOver(n, a); } else { demo(); openWork(); } };
-document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'demo' && !paused) pause(true); });
+$('quit').onclick = () => { if (online) online.leave(); else if (mode === 'daily') { G.over = 1; paused = false; finish(); } else if (mode === 'endless') { const { n, a } = info; demo(); endlessOver(n, a); } else { demo(); openWork(); } };
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'demo' && !paused && !online) pause(true); });
 
 // ---------- drawing ----------
 let s = 1, ox = 0, oy = 0, VW = 0, VH = 0, dpr = 1;
@@ -196,17 +204,31 @@ function draw() {
   c.fillStyle = '#26163055'; const sh = (x, w) => { c.beginPath(); c.ellipse(x, 2, w, 2.6, 0, 0, 7); c.fill(); }; for (const p of G.p) sh(p.x, 11); for (const b of G.balls) if (b.held < 0) sh(b.x, b.r * .8);
   man(G.p[1]); man(G.p[0]);
   if (steady()) { const sp = lean(), pts = C.path(G, G.p[0], aiming.v, sp); pts.forEach(([x, y], i) => { c.globalAlpha = 1 - i / (pts.length + 2); c.fillStyle = '#261630'; c.fillRect(x - 2.5, y - 2.5, 5, 5); c.fillStyle = SPIN[sp + 1]; c.fillRect(x - 1.5, y - 1.5, 3, 3); }); c.globalAlpha = 1; }
-  for (const b of G.balls) { if (b.held >= 0) { trail.delete(b.id); continue; } let t = trail.get(b.id); if (!t) trail.set(b.id, t = []); if (b.live >= 0 && !C.hidden(b)) { if (!paused && G.stop <= 0 && b.trailT !== G.t) { b.trailT = G.t; t.push([b.x, b.y]); } if (t.length > 9) t.shift(); c.fillStyle = b.spun ? SPIN[b.spun + 1] : b.live ? '#c9d8ff' : '#fff0b0'; t.forEach(([x, y], i) => { c.globalAlpha = i / 16; c.beginPath(); c.arc(x, y, b.r * (.35 + i * .06), 0, 7); c.fill(); }); c.globalAlpha = 1; } else t.length = 0;
-    if (!C.hidden(b)) { if (b.fuse && b.fuse % 8 < 4) { c.fillStyle = '#fffaee'; c.beginPath(); c.arc(b.x, b.y, b.r + 3, 0, 7); c.fill(); } const j = b.stopped ? Math.sin(G.t) * 1.2 : 0; glow(b, b.x + j, b.y, b.r); drawBall(c, b.def, b.x + j, b.y, b.r, b.spin); if (b.spun && b.live >= 0) { c.strokeStyle = SPIN[b.spun + 1]; c.lineWidth = 1.6; for (const a of [0, Math.PI]) { c.beginPath(); c.arc(b.x, b.y, b.r + 3, b.spin + a, b.spin + a + 1.3); c.stroke(); } } } }
+  for (const b of G.balls) { if (b.held >= 0) { trail.delete(b.id); continue; } let t = trail.get(b.id); if (!t) trail.set(b.id, t = []); if (b.live >= 0 && !C.hidden(b)) { if (!paused && G.stop <= 0 && t.at !== G.t) { t.at = G.t; t.push([b.x, b.y]); } if (t.length > 9) t.shift(); c.fillStyle = b.spun ? SPIN[b.spun + 1] : b.live ? '#c9d8ff' : '#fff0b0'; t.forEach(([x, y], i) => { c.globalAlpha = i / 16; c.beginPath(); c.arc(x, y, b.r * (.35 + i * .06), 0, 7); c.fill(); }); c.globalAlpha = 1; } else t.length = 0;
+    if (!C.hidden(b)) { if (b.fuse && b.fuse % 8 < 4) { c.fillStyle = '#fffaee'; c.beginPath(); c.arc(b.x, b.y, b.r + 3, 0, 7); c.fill(); } const j = b.stopped ? Math.sin(G.t) * 1.2 : 0; glow(b, b.x + j, b.y, b.r); if (b.pull) hole(b); if (b.chick && pic.fx_chick) { c.save(); c.translate(b.x, 1); c.scale(b.vx < 0 ? -1 : 1, 1); put(c, pic.fx_chick, Math.floor(G.t / 6) % pic.fx_chick.n, -12, -24, 24, 24); c.restore(); } else drawBall(c, b.def, b.x + j, b.y, b.r, b.spin); if (b.spun && b.live >= 0) { c.strokeStyle = SPIN[b.spun + 1]; c.lineWidth = 1.6; for (const a of [0, Math.PI]) { c.beginPath(); c.arc(b.x, b.y, b.r + 3, b.spin + a, b.spin + a + 1.3); c.stroke(); } } } }
   if (trail.size > 40) trail.clear();
-  for (const f of fx) { const P = pic[f.k]; if (P) { const n = Math.floor(f.t / 4); if (n < P.n) { const w = P.w * f.s; put(c, P, n, f.x - w / 2, f.y - w / 2, w, w); } else f.dead = true; } else f.dead = true; if (!paused) f.t += beat; } fx = fx.filter(f => !f.dead);
+  shade(); for (const b of G.balls) if (b.pot > 0) label((b.pot / 60).toFixed(1), b.held < 0 ? b.x : G.p[b.held].x, b.held < 0 ? b.y - b.r - 5 : G.p[b.held].y - 52, b.pot < 90 && b.pot % 12 < 6 ? '#ff6a4f' : '#ffd23d', 20);
+  for (const p of G.p) if (p.dizzy > 0 && p.hp > 0) for (let i = 0; i < 3; i++) { const a = G.t * .13 + i * 2.1, x = p.x + Math.cos(a) * 13, y = p.y - 46 + Math.sin(a) * 4; c.fillStyle = '#261630'; c.fillRect(x - 3, y - 3, 6, 6); c.fillStyle = '#ffd23d'; c.fillRect(x - 2, y - 2, 4, 4); }
+  for (const f of fx) { const P = pic[f.k]; if (P && f.rise) { put(c, P, 0, f.x - 8, f.y - 8 - f.t * .5, 16, 16); if (f.t > f.rise) f.dead = true; } else if (P) { const n = Math.floor(f.t / 4); if (n < P.n) { const w = P.w * f.s; put(c, P, n, f.x - w / 2, f.y - w / 2, w, w); } else f.dead = true; } else f.dead = true; if (!paused) f.t += beat; } fx = fx.filter(f => !f.dead);
 }
-function hud() { const p = G.p, k = p.map(q => q.hp + '/' + q.max).join() + mode + (info.n || 0); if (k !== hpShown && mode !== 'demo') { hpShown = k; p.forEach((q, i) => $('h' + i).replaceChildren(...Array.from({ length: q.max }, (_, j) => Object.assign(new Image(), { src: url[(i ? q.max - 1 - j : j) < q.hp ? 'ui_heart' : 'ui_heart_empty'] || '', alt: '' })))); $('n1').textContent = mode === 'endless' ? `Rival ${info.n + 1}` : 'Rival'; }
+let dark = 0, dk = null; // Lights Out, and the cool tint of low gravity
+function hole(b) { for (let i = 0; i < 3; i++) { const k = 1 - (G.t * .03 + i / 3) % 1; c.globalAlpha = 1 - k; c.strokeStyle = i ? '#b06bff' : '#ff9a4a'; c.lineWidth = 2; c.beginPath(); c.arc(b.x, b.y, b.r + k * 38, 0, 7); c.stroke(); } c.globalAlpha = 1; }
+function shade() {
+  if (G.moon > 0) { c.globalAlpha = Math.min(.26, G.moon / 90); c.fillStyle = '#2b2a7a'; c.fillRect(-100, -oy / s - 20, 520, VH + 40); c.globalAlpha = 1; }
+  const on = G.balls.some(b => b.live >= 0 && C.has(b, 'lights')); dark = Math.max(0, Math.min(1, dark + (on ? .12 : -.08) * beat)); if (!dark) return;
+  const w = Math.ceil(VW), h = Math.ceil(VH); if (!dk) dk = document.createElement('canvas'); if (dk.width !== w || dk.height !== h) { dk.width = w; dk.height = h; } const x = dk.getContext('2d'), X = ox / s, Y = oy / s; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); x.fillStyle = `rgba(12,6,24,${.93 * dark})`; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'destination-out';
+  const lamp = (a, b, r) => { const g = x.createRadialGradient(a + X, b + Y, r * .3, a + X, b + Y, r); g.addColorStop(0, '#000'); g.addColorStop(1, '#0000'); x.fillStyle = g; x.fillRect(a + X - r, b + Y - r, r * 2, r * 2); }; lamp(G.p[0].x, G.p[0].y - 20, 46); lamp(G.p[1].x, G.p[1].y - 20, 30); for (const b of G.balls) if (b.live >= 0 && !C.hidden(b)) lamp(b.x, b.y, 30);
+  c.imageSmoothingEnabled = true; c.drawImage(dk, -X, -Y, w, h);
+}
+function hud() { const p = G.p, k = p.map(q => q.hp + '/' + q.max).join() + mode + (info.n || 0); if (k !== hpShown && mode !== 'demo') { hpShown = k; p.forEach((q, i) => $('h' + i).replaceChildren(...Array.from({ length: q.max }, (_, j) => Object.assign(new Image(), { src: url[(i ? q.max - 1 - j : j) < q.hp ? 'ui_heart' : 'ui_heart_empty'] || '', alt: '' })))); $('n1').textContent = mode === 'endless' ? `Rival ${info.n + 1}` : online ? 'Friend' : 'Rival'; }
   const a = p[0].hold ? 'throw' : 'catch', w = a === 'catch' ? 'time it' : steady() ? ['Backspin', 'lean for spin', 'Topspin'][lean() + 1] : 'drag to aim'; if ($('as').textContent !== w) $('as').textContent = w; if (a !== actIcon) { actIcon = a; $('ia').src = url['ui_' + a] || ''; $('al').textContent = a === 'throw' ? 'Throw' : 'Catch'; A.classList.toggle('grab', a === 'catch'); } }
 function loop(t) { requestAnimationFrame(loop); const d = Math.min(100, t - last); last = t; beat = d / (1000 / 60); if (!paused) { clock += d; while (clock >= 1000 / 60) { clock -= 1000 / 60; tick(); } } const undo = paused ? null : mixNow(clock / (1000 / 60)); draw(); undo && undo(); hud(); }
 let ff = 0; const flip = setInterval(() => { if ($('work').hidden) return; ff++; for (const k of document.querySelectorAll('#alist canvas')) { const P = pic[k.dataset.id]; if (!P || P.n < 2) continue; const x = k.getContext('2d'); x.clearRect(0, 0, k.width, k.height); x.imageSmoothingEnabled = false; const w = P.im.width / P.n; x.drawImage(P.im, w * (calm ? 0 : ff % P.n), 0, w, P.im.height, 0, 0, k.width, k.height); } }, 160);
 // On the public site the Workshop (day skipping, test fights, art loading) is hidden. Add #workshop to the address to open it.
 const wantWork = () => location.hash === '#workshop'; $('bwork').hidden = /github\.io$/.test(location.hostname) && !wantWork(); addEventListener('hashchange', () => { if (wantWork()) { $('bwork').hidden = false; if (mode === 'demo') openWork(); } });
 markDone(); demo(); home(); loadAll().then(() => { size(); if (!$('title').hidden) home(); }); requestAnimationFrame(loop);
+window.Game = { $, C, B, S, show, say, snd, show1, demo, home, size, sheet, owns, openLocker, pause, music, clear() { fx = []; shake = 0; trail.clear(); },
+  begin(o, g) { online = o; start('online', { a: B.RED, b: B.RED, seed: 1, skill: 0, say: o.say }); G = g; hpShown = ''; }, end() { online = null; }, set G(g) { G = g; },
+  presses() { return { l: K.l, r: K.r, jump: K.jump, jumpP, dashP, grabP, thr, aim: steady() }; }, used() { jumpP = dashP = grabP = false; thr = null; }, get mode() { return mode; } };
 window.DD = { get G() { return G; }, get S() { return S; }, tick, pic, brain: C.brain, think: C.think, pilot(k) { ai0 = k === null ? null : C.brain(k, Math.random); }, get mode() { return mode; } }; // for testing
 }

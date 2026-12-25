@@ -1,0 +1,2 @@
+{ "name": "Daily Dodge", "short_name": "Daily Dodge", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#261630", "theme_color": "#261630",
+  "icons": [{ "src": "assets/app_icon.png", "sizes": "180x180", "type": "image/png" }, { "src": "assets/app_icon_big.png", "sizes": "510x510", "type": "image/png" }] }
