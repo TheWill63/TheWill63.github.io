@@ -602,14 +602,9 @@ const PROMPTS=[["Name an 800 soul Weapon item","Weapon tab, 800 souls","item",[1
 ["Name a 1,600 soul item that gives you Move Speed or Sprint Speed","Always on, passive or active all count","item",[46,133,45,151,77,103,13,99,140,71]],
 ["Name a 3,200 soul item that gives you Move Speed or Sprint Speed","Always on, passive or active all count","item",[42,37,125,127,50,25,123,10,26,17,81,93,82,134,115,102]],
 ["Name a 6,400 soul item that gives you Move Speed or Sprint Speed","Always on, passive or active all count","item",[149,145,100,143,110,21,88,141]],
-["Name an ability on a hero whose name starts with M","Any of their four","ability",[306,307,304,305,227,225,224,226,261,263,262,260,294,293,292,295]],
-["Name an ability on a hero whose name starts with V","Any of their four","ability",[312,313,314,315,211,210,209,208,318,317,316,319,367,365,364,366,297,299,296,298,287,286,284,285]],
-["Name an ability on a hero whose name starts with S","Any of their four","ability",[266,267,264,265,204,206,205,207,349,350,351,348,303,302,301,300,363,361,362,360]],
-["Name an ability on a hero whose name starts with D","Any of their four. The Doorman counts","ability",[310,311,308,309,232,233,234,235,324,325,327,326,341,343,342,340]],
-["Name an ability on a hero with 2 starting stamina","Any of their four","ability",[335,334,333,332,306,307,304,305,349,350,351,348,211,210,209,208,245,246,244,247,227,225,224,226,363,361,362,360,374,375,373,372]],
 ["Name a hero whose ultimate has a base cooldown of 180 seconds or more","Before upgrades and items","hero",[157,195,156,192,160,186,164,185,159,174,198,197,162,196,165]],
 ["Name a hero whose ultimate has a base cooldown under 140 seconds","Before upgrades and items","hero",[168,193,158,163,169,167,173,170,191,180,181]],
 ["Name a hero with the letter O in their name","Anywhere in the name","hero",[168,184,164,185,163,190,175,187,198,169,167,197,178,170,171,177,196]],
 ["Name a hero with a double letter in their name","The same letter twice in a row","hero",[188,190,187,198,167,191,162,171]],
 ["Name a hero with an ability that can heal","Base ability or any upgrade counts. Healing yourself counts","hero",[183,168,166,189,176,156,192,182,160,194,186,164,185,190,159,175,174,161,198,169,197,173,170,191,162,171,177,179,165,199]]];
-const DAYS=[[29, 74, 1, 43, 55, 106, 80], [111, 11, 69, 54, 93, 108, 100], [71, 30, 14, 7, 104, 56, 82], [26, 87, 79, 10, 46, 115, 83], [59, 42, 2, 112, 91, 105, 67], [75, 113, 89, 15, 49, 101, 0], [40, 32, 81, 70, 3, 97, 117], [72, 110, 64, 95, 4, 92, 12], [57, 48, 109, 107, 47, 9, 98], [35, 21, 61, 116, 16, 78, 85], [25, 114, 6, 76, 99, 60, 94], [68, 23, 88, 58, 41, 44, 51], [17, 84, 19, 63, 53, 28, 8], [73, 38, 20, 5, 77, 66, 90]];
+const DAYS=[[29, 1, 69, 54, 106, 80, 100], [73, 75, 14, 48, 11, 43, 108], [7, 87, 79, 104, 60, 93, 55], [26, 30, 10, 46, 110, 82, 83], [74, 2, 89, 52, 81, 105, 91], [57, 32, 15, 78, 56, 101, 0], [42, 107, 76, 85, 63, 3, 67], [68, 40, 49, 62, 98, 4, 12], [72, 47, 66, 9, 58, 97, 92], [84, 88, 61, 16, 6, 95, 112], [71, 35, 23, 77, 50, 41, 94], [59, 20, 111, 25, 70, 44, 8]];

@@ -46,8 +46,8 @@ function check(text,prompt){
   if(k.length>3){
     const part=NAMES.map((_,i)=>i).filter(i=>key(NAMES[i][0]).startsWith(k)||WORDS[i].some((w,j)=>w===k||(k.length>w.length&&WORDS[i].slice(j).join('').startsWith(k))));
     const good=fits(part),same=like(part);
-    if(good.length===1)return{ok:false,fix:good[0],sure:false};
-    if(good.length>1)return{ok:false,msg:'Close. More than one name starts like that, so type a bit more.'};
+    if(good.length===1&&part.length<3)return{ok:false,fix:good[0],sure:false}; // words like Spirit or Shot are in too many names to give one away
+    if(good.length)return{ok:false,msg:'That\u2019s only part of a name. Type a bit more.'};
     if(same.length===1)return{ok:false,msg:why(same[0],kind)};
     if(part.length)return{ok:false,msg:'That\u2019s part of a name, but nothing with it fits this one.'};
   }
