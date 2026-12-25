@@ -1,10 +1,11 @@
 // Turns what someone typed into one real Deadlock name, or explains why not.
-// Rule: a small typo is fine, a made-up word never scores.
+// Only a real name scores. A close one gets filled in, and the player confirms it, so nothing scores by surprise.
 const key=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,' and ').replace(/[^a-z0-9 ]/g,c=>c==='-'?' ':'').trim().replace(/^the /,'').replace(/ +/g,'');
-const EXACT=new Map(),FULL=[];
+const EXACT=new Map(),SPELL=[],WORDS=[]; // SPELL: [key, id] for names and longer nicknames
 NAMES.forEach((n,i)=>{
   const put=k=>{if(!k)return;if(!EXACT.has(k))EXACT.set(k,new Set());EXACT.get(k).add(i)};
-  put(key(n[0]));n[4].forEach(a=>put(key(a)));FULL.push(key(n[0]));
+  [n[0],...n[4]].forEach(a=>{const k=key(a);put(k);if(k.length>4)SPELL.push([k,i])});
+  WORDS.push(n[0].toLowerCase().split(/[\s-]+/).map(key).filter(Boolean));
 });
 function dist(a,b,max){ // edits needed, a swapped pair counts as one
   if(Math.abs(a.length-b.length)>max)return 99;
@@ -20,34 +21,58 @@ function dist(a,b,max){ // edits needed, a swapped pair counts as one
   return p[b.length];
 }
 const KIND={item:'an item',hero:'a hero',ability:'an ability',gun:'a gun',other:'an item'};
+// How many wrong letters still count as "close" for a word this long
+const slack=n=>n<4?0:n<6?1:n<9?2:n<14?3:4;
+const uniq=a=>[...new Set(a)];
+function why(i,kind){
+  const n=NAMES[i];
+  if(n[1]==='other')return`${n[0]} is ${n[2]}.`;
+  if(n[1]!==kind)return`${n[0]} is ${KIND[n[1]]}. This one needs ${KIND[kind]}.`;
+  return n[1]==='hero'?`${n[0]} doesn\u2019t fit this one.`:`${n[0]} is ${n[1]==='item'?(n[2][0]==='8'?'an ':'a '):''}${n[2]}. It doesn\u2019t fit this one.`;
+}
+// {ok,id}: scores. {fix,sure}: fill this name in and ask; sure = only a typo away. {msg}: say why not.
 function check(text,prompt){
-  const [q,why,kind,valid]=prompt,k=key(text);
+  const [,,kind,valid]=prompt,k=key(text),fits=a=>a.filter(i=>valid.includes(i)),like=a=>a.filter(i=>NAMES[i][1]===kind);
   if(!k)return{ok:false,msg:''};
-  let hit=EXACT.get(k)||(k.length>3&&((k.endsWith('s')&&EXACT.get(k.slice(0,-1)))||EXACT.get(k+'s')));
-  let ids=hit?[...hit]:[];
-  if(!ids.length){
-    const max=k.length<5?0:k.length<9?1:k.length<14?2:3;
-    let best=max+1,found=[];
-    if(max)FULL.forEach((f,i)=>{if(f.length<5)return;const d=dist(k,f,max);if(d<best){best=d;found=[i]}else if(d===best&&d<=max)found.push(i)});
-    ids=found;
-    if(!ids.length){
-      const part=k.length>3&&NAMES.some(n=>n[0].toLowerCase().split(/[\s-]+/).map(key).includes(k));
-      return{ok:false,msg:part?'Type the full name.':`\u201c${text.trim()}\u201d isn\u2019t a name in Deadlock. Check the spelling.`};
-    }
+  const hit=EXACT.get(k)||(k.length>3&&((k.endsWith('s')&&EXACT.get(k.slice(0,-1)))||EXACT.get(k+'s')));
+  if(hit){
+    const ids=[...hit],good=fits(ids),same=like(ids);
+    if(good.length===1)return{ok:true,id:good[0]};
+    if(good.length>1)return{ok:false,msg:`Which one? ${good.slice(0,3).map(i=>NAMES[i][0]).join(', ')}`};
+    if(same.length>1)return{ok:false,msg:'Nothing with that short form fits this one.'};
+    return{ok:false,msg:why(same.length?same[0]:ids[0],kind)};
   }
-  const good=ids.filter(i=>valid.includes(i));
-  if(good.length===1)return{ok:true,id:good[0]};
-  if(good.length>1)return{ok:false,msg:'That fits more than one name. Type the full name.'};
-  const same=ids.filter(i=>NAMES[i][1]===kind);
-  if(!same.length&&NAMES[ids[0]][1]==='other')return{ok:false,msg:`${NAMES[ids[0]][0]} is ${NAMES[ids[0]][2]}.`};
-  if(!same.length)return{ok:false,msg:`${NAMES[ids[0]][0]} is ${KIND[NAMES[ids[0]][1]]}. This one needs ${KIND[kind]}.`};
-  if(same.length>1)return{ok:false,msg:'Nothing with that short form fits this one.'};
-  const n=NAMES[same[0]];
-  return{ok:false,msg:n[1]==='hero'?`${n[0]} doesn\u2019t fit this one.`:`${n[0]} is ${n[1]==='item'?(n[2][0]==='8'?'an ':'a '):''}${n[2]}. It doesn\u2019t fit this one.`};
+  // part of a name: its start, or a whole word from it
+  if(k.length>3){
+    const part=NAMES.map((_,i)=>i).filter(i=>key(NAMES[i][0]).startsWith(k)||WORDS[i].some((w,j)=>w===k||(k.length>w.length&&WORDS[i].slice(j).join('').startsWith(k))));
+    const good=fits(part),same=like(part);
+    if(good.length===1)return{ok:false,fix:good[0],sure:false};
+    if(good.length>1)return{ok:false,msg:'Close. More than one name starts like that, so type a bit more.'};
+    if(same.length===1)return{ok:false,msg:why(same[0],kind)};
+    if(part.length)return{ok:false,msg:'That\u2019s part of a name, but nothing with it fits this one.'};
+  }
+  // a typo: the nearest real name, and on a tie the one that fits
+  const max=slack(k.length);let best=max+1,near=[];
+  if(max)for(const[f,i]of SPELL){const d=dist(k,f,max);if(d>max||(d>1&&f[0]!==k[0]&&d*4>k.length))continue;if(d<best){best=d;near=[i]}else if(d===best)near.push(i)}
+  near=uniq(near);
+  const good=fits(near);
+  if(good.length)return{ok:false,fix:good[0],sure:best*4<=k.length};
+  if(near.length&&best*4<=k.length)return{ok:false,msg:why((like(near)[0]??near[0]),kind)};
+  return{ok:false,msg:`\u201c${text.trim()}\u201d isn\u2019t a name in Deadlock. Try again.`};
 }
-// 100 souls for the most picked valid answer, 1,000 for the least picked. Ties score the same.
-function points(id,prompt){
-  const pops=[...new Set(prompt[3].map(i=>NAMES[i][3]))].sort((a,b)=>b-a);
-  return Math.round((100+900*pops.indexOf(NAMES[id][3])/(pops.length-1))/10)*10;
+// The six tiers, from what everyone names to the rarest answer. Pay follows Krillion's 10, 15, 30, 60, 85, 100.
+const TIERS=[
+  {n:'Trooper',pay:100,c:'#d8bd8d',e:'\u{1FA96}',line:'The first name everybody thinks of.'},
+  {n:'Denied',pay:150,c:'#ff7a5c',e:'\u{1F6AB}',line:'You thought that was clever. So did everybody else.'},
+  {n:'Guardian',pay:300,c:'#5fe69e',e:'\u{1F5FF}',line:'A solid pick. Nothing fancy.'},
+  {n:'Walker',pay:600,c:'#74c7f2',e:'\u{1F9BF}',line:'Most players would walk right past this one.'},
+  {n:'Mid Boss',pay:850,c:'#cf96ff',e:'\u{1F479}',line:'You left the lane for that. Worth it.'},
+  {n:'Patron',pay:1000,c:'#ffe08a',e:'\u{1F441}\uFE0F',line:'One in a Patron. The rarest answer there is.'}];
+// Place = share of the other answers that are picked more. The least picked answer is always the Patron.
+function tier(id,prompt){
+  const v=prompt[3],pop=NAMES[id][3],more=v.filter(i=>NAMES[i][3]>pop).length,less=v.some(i=>NAMES[i][3]<pop);
+  if(!less)return 5;
+  const p=more/(v.length-1);return p<.2?0:p<.4?1:p<.6?2:p<.8?3:4;
 }
-if(typeof module!=='undefined')module.exports={check,points,key};
+const points=(id,prompt)=>TIERS[tier(id,prompt)].pay;
+if(typeof module!=='undefined')module.exports={check,points,key,tier,TIERS};
