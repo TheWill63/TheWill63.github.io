@@ -1,0 +1,205 @@
+{
+const $ = i => document.getElementById(i), B = Balls, C = Core, cv = $('c'), c = cv.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+// ---------- saved progress (this device only) ----------
+const KEY = 'dailydodge1', blank = () => ({ owned: {}, streak: 0, last: 0, days: {}, quest: null, equip: 'rubber', best: 0, mute: false, shift: 0, knows: false });
+let S = blank(); try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+if (S.quest && !B.byId(S.quest.id)) S.quest = null; if (!B.byId(S.equip)) S.equip = 'rubber';
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+// Tells the games home page (same site) that today's round is finished.
+function markDone() { const d = S.days[B.dayNumber()]; if (S.shift || !d || !(d.won || d.tries.length >= TRIES)) return; const t = new Date(), z = n => String(n).padStart(2, '0'); try { localStorage.setItem('daily-done-daily-dodge', `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}`); } catch (e) {} }
+const today = () => S.shift || B.dayNumber(), TRIES = 3;
+const owns = id => id === 'rubber' || !!S.owned[id];
+
+// ---------- pictures and sounds ----------
+const pic = {}, url = {}, mine = {}, buf = {}; let ac = null, song = null;
+const DB = { open: () => new Promise((ok, no) => { const r = indexedDB.open('dailydodge-art', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }),
+  async run(mode, fn) { const d = await this.open(); return new Promise((ok, no) => { const t = d.transaction('f', mode), q = fn(t.objectStore('f')); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); }); } };
+const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+function framesOf(a, im) { return im.width / im.height * a.h / a.w; }
+async function setPic(a, blob) { // blob from the site or from the player's own files
+  const u = URL.createObjectURL(blob); let im; try { im = await loadImg(u); } catch (e) { throw Error('is not a picture I can open'); }
+  const n = framesOf(a, im); if (Math.abs(n - Math.round(n)) > .02 || n < .98) throw Error(`is ${im.width} by ${im.height}. It needs to be ${a.w} by ${a.h} per frame, or a multiple of that`);
+  pic[a.id] = { im, n: Math.max(1, Math.round(n)), w: a.w, h: a.h }; url[a.id] = u; tints.clear();
+  if (a.id.startsWith('hero_')) pic['blue_' + a.id.slice(5)] = Object.assign({}, pic[a.id], { im: recolor(im) });
+}
+const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+function recolor(im) { const k = document.createElement('canvas'); k.width = im.width; k.height = im.height; const x = k.getContext('2d'); x.drawImage(im, 0, 0);
+  try { const d = x.getImageData(0, 0, k.width, k.height), p = d.data, m = SWAP.map(([a, b]) => [hex(a), hex(b)]); for (let i = 0; i < p.length; i += 4) for (const [a, b] of m) if (Math.abs(p[i] - a[0]) + Math.abs(p[i + 1] - a[1]) + Math.abs(p[i + 2] - a[2]) < 9) { p[i] = b[0]; p[i + 1] = b[1]; p[i + 2] = b[2]; break; } x.putImageData(d, 0, 0); } catch (e) {} return k; }
+async function stock(a) { const ext = a.opt ? SHIPPED[a.id] : 'png'; if (!ext) { delete pic[a.id]; delete url[a.id]; delete buf[a.id]; raw.delete(a.id); return; } const r = await fetch(`assets/${a.id}.${ext}`); if (!r.ok) throw Error('missing ' + a.id); const b = await r.blob(); if (a.sound) { delete buf[a.id]; raw.set(a.id, b); } else await setPic(a, b); }
+const raw = new Map(), tints = new Map(), ALL = [...ASSETS, ...SOUNDS];
+async function loadAll() {
+  await Promise.all(ALL.map(a => stock(a).catch(e => console.warn(a.id, e.message))));
+  try { const ks = await DB.run('readonly', s => s.getAllKeys()); for (const k of ks || []) { const a = ALL.find(x => x.id === k); if (!a) continue; const b = await DB.run('readonly', s => s.get(k)); if (a.sound) raw.set(k, b); else await setPic(a, b); mine[k] = true; } } catch (e) {}
+  icons();
+}
+function icons() { $('ij').src = url.ui_jump || ''; $('id').src = url.ui_dodge || ''; actIcon = null; if (url.ui_logo) { $('logo').replaceChildren(Object.assign(new Image(), { src: url.ui_logo, alt: 'Daily Dodge' })); } hpShown = ''; }
+let actIcon = null, hpShown = '';
+
+function wake() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } } if (ac.state !== 'running') ac.resume(); }
+addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
+function tone(f, t, d, type, v, to) { const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime + t; o.type = type; o.frequency.setValueAtTime(f, n); if (to) o.frequency.exponentialRampToValueAtTime(to, n + d); g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(.001, n + d); o.connect(g).connect(ac.destination); o.start(n); o.stop(n + d); }
+let hiss = null; function noise(d, v, fr) { if (!hiss) { hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const a = hiss.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; } const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter(), n = ac.currentTime; s.buffer = hiss; f.type = 'lowpass'; f.frequency.value = fr; g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(.001, n + d); s.connect(f).connect(g).connect(ac.destination); s.start(n); s.stop(n + d); }
+const SYN = { throw: () => noise(.13, .3, 2400), hit: () => { tone(210, 0, .16, 'square', .16, 60); noise(.1, .5, 1400); }, catch: () => { noise(.05, .5, 3000); tone(520, .02, .09, 'triangle', .3); tone(780, .1, .16, 'triangle', .3); }, bounce: () => tone(170, 0, .08, 'sine', .3, 90), jump: () => tone(260, 0, .1, 'triangle', .14, 430), dodge: () => noise(.16, .16, 900), windup: () => tone(700, 0, .06, 'square', .05), boom: () => { noise(.5, .8, 700); tone(110, 0, .4, 'sine', .5, 35); },
+  win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .1, .2, 'square', .1)), lose: () => [392, 330, 262].forEach((f, i) => tone(f, i * .16, .24, 'triangle', .22)), unlock: () => [659, 784, 988, 1319].forEach((f, i) => tone(f, i * .07, .25, 'triangle', .22)) };
+async function getBuf(id) { if (!buf[id] && raw.has(id)) buf[id] = await ac.decodeAudioData(await raw.get(id).arrayBuffer()); return buf[id]; }
+function snd(n) { if (S.mute || !ac) return; const id = 'snd_' + n; if (raw.has(id)) getBuf(id).then(b => { const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(); }).catch(() => {}); else SYN[n] && SYN[n](); }
+function music(on) { if (song) { try { song.stop(); } catch (e) {} song = null; } if (on && !S.mute && ac && raw.has('snd_music')) getBuf('snd_music').then(b => { if (song || mode === 'demo') return; song = ac.createBufferSource(); const g = ac.createGain(); g.gain.value = .5; song.buffer = b; song.loop = true; song.connect(g).connect(ac.destination); song.start(); }).catch(() => {}); }
+
+// ---------- a match ----------
+let G = null, ai0 = null, ai1 = null, mode = 'demo', info = {}, fx = [], shake = 0, paused = false, clock = 0, said = 0;
+const K = { l: false, r: false, jump: false }; let jumpP = false, dashP = false, grabP = false, thr = null, aiming = null;
+function start(m, o) {
+  mode = m; info = o; const r = B.rng(o.seed); G = C.create({ ballA: o.a, ballB: o.b, hp0: o.hp0, hp1: o.hp1, rand: r, wind1: Math.round(32 - 14 * o.skill) });
+  ai1 = C.brain(o.skill, r); ai0 = m === 'demo' ? C.brain(.6, r) : null; if (o.hp0 && m === 'endless') G.p[0].max = 5; fx = []; paused = false; said = 0; clock = 0; aiming = thr = null; jumpP = dashP = grabP = false; K.l = K.r = K.jump = false;
+  document.body.classList.toggle('play', m !== 'demo'); $('hud').hidden = m === 'demo'; if (m !== 'demo') { show(null); if (!song) music(true); say(o.say || 'Dodge!', 1000); } else music(false); size();
+}
+const demo = () => { const b = B.ballOfDay(today()); start('demo', { a: b, b, seed: 7 + Math.floor(Math.random() * 999), skill: .6 }); };
+let sayT = 0; function say(t, ms) { $('msg').textContent = t; $('msg').hidden = false; clearTimeout(sayT); sayT = setTimeout(() => { $('msg').hidden = true; }, ms); }
+const add = (k, x, y, o) => fx.push(Object.assign({ k, x, y, t: 0 }, o));
+function tick() {
+  const p = G.p[0]; let a; if (ai0) a = C.think(G, 0, ai0); else { a = { l: K.l, r: K.r, jump: K.jump, jumpP, dashP, grabP, thr }; if (G.stop <= 0) { jumpP = dashP = grabP = false; if (p.hold && !p.wind) thr = null; } }
+  C.step(G, a, G.stop > 0 ? null : C.think(G, 1, ai1)); if (!p.hold) thr = null; const live = mode !== 'demo', q = live ? snd : () => {};
+  for (const e of G.ev) { switch (e.k) {
+    case 'throw': q('throw'); break; case 'wind': if (e.i) q('windup'); break; case 'jump': if (!e.i) q('jump'); add('fx_puff', e.x, -4, { s: .5 }); break; case 'land': add('fx_puff', e.x, -4, { s: .5 }); break;
+    case 'dash': q('dodge'); add('fx_puff', e.x, e.y - 8, { s: .8 }); break; case 'bounce': q('bounce'); add('fx_puff', e.x, e.y + 5, { s: .4 }); break; case 'puff': add('fx_puff', e.x, e.y, { s: .6 }); break;
+    case 'hit': q('hit'); add('fx_hit', e.x, e.y, { s: 1.5 }); shake = 7; if (live && e.i) { quest('hit', 1); if (e.air) quest('airhit', 1); } break;
+    case 'catch': q('catch'); add('fx_hit', e.x, e.y, { s: 1 }); shake = 5; if (live) { say(e.i ? 'They caught it!' : 'Caught it!', 900); if (!e.i) quest('catch', 1); } break;
+    case 'dodge': if (live && !e.i) quest('dodge', 1); break; case 'boom': q('boom'); add('fx_boom', e.x, e.y - 6, { s: 1.2 }); shake = 9; break; case 'ko': if (live) say(e.i ? 'You got them!' : 'You\'re out!', 1500); break; } }
+  if (G.over >= 0 && G.overT > 85) { if (mode === 'demo') demo(); else finish(); }
+}
+function finish() {
+  const p = G.p[0], won = G.over === 0, secs = G.t / 60, m = mode, o = info;
+  if (won) { quest('ko', 1); if (!p.taken) quest('perfect', 1); if (p.hp === 1) quest('lasthp', 1); if (secs < 25) quest('fast', 1); }
+  if (m === 'daily') { const d = S.days[o.day] || (S.days[o.day] = { tries: [], won: false }); d.tries.push(won ? p.hp : 0); if (won) { d.won = true; d.time = Math.round(secs); S.owned[o.a.id] = o.day; }
+    if (S.last !== o.day) { S.streak = S.last === o.day - 1 ? S.streak + 1 : 1; S.last = o.day; quest('streak'); } save(); markDone(); snd(won ? 'win' : 'lose'); demo(); dailyOver(o.day); }
+  else if (m === 'endless') { if (won) { const n = o.n + 1; quest('run', n); if (n > S.best) S.best = n; save(); snd('win'); rival(n, Math.min(5, p.hp + 1), o.a); } else { snd('lose'); demo(); endlessOver(o.n, o.a); } }
+  else { snd(won ? 'win' : 'lose'); demo(); sheet(o.a, won ? 'You win' : 'You lose', `That fight took ${Math.round(secs)} seconds.`, '', [['Again', 'go', () => test(o.a, o.skill)], ['Workshop', '', () => openWork()]]); }
+}
+const test = (b, k) => start('test', { a: b, b, seed: Date.now() % 1e6, skill: k });
+function rival(n, hp, mineBall) { const r = B.rng(Date.now() % 1e9 + n), pool = B.DAILY.slice(0, Math.max(15, today())); start('endless', { n, a: mineBall, b: pool[Math.floor(r() * pool.length)], hp0: hp, hp1: 3, skill: Math.min(.95, .22 + n * .07), seed: Math.floor(r() * 1e9), say: `Rival ${n + 1}` }); }
+
+// ---------- side quests ----------
+const goal = b => b.quest[1];
+function quest(k, n) { const q = S.quest; if (!q || mode === 'test' && !info.count) return; const b = B.byId(q.id); if (b.quest[0] !== k) return;
+  q.n = k === 'streak' ? S.streak : k === 'run' ? Math.max(q.n, n) : q.n + n; if (q.n >= goal(b)) { S.owned[b.id] = today(); S.quest = null; snd('unlock'); toast(`Side quest done. ${b.name} is in your locker.`); } save(); }
+let toastT = 0; function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 3800); }
+function takeQuest(b) { S.quest = { id: b.id, n: b.quest[0] === 'streak' ? S.streak : 0 }; save(); if (b.quest[0] === 'streak') { const m = mode; mode = 'demo'; quest('streak'); mode = m; } }
+
+// ---------- screens ----------
+const SHEETS = ['title', 'pre', 'over', 'paused', 'locker', 'work']; function show(id) { for (const s of SHEETS) $(s).hidden = s !== id; if (id) $(id).scrollTop = 0; }
+function ballPic(k, b, r) { const x = k.getContext('2d'); x.clearRect(0, 0, k.width, k.height); drawBall(x, b, k.width / 2, k.height / 2, r || k.width * .42 * Math.min(1, .55 + .33 * (b.size || 1)), 0); }
+function home() { if (mode !== 'demo') demo(); const n = today(), b = B.ballOfDay(n), d = S.days[n]; $('tday').textContent = `Day ${n}`; $('tname').textContent = b.name; $('tblurb').textContent = b.blurb; ballPic($('tball'), b);
+  const done = d && (d.won || d.tries.length >= TRIES); $('play').textContent = done ? 'See today\'s result' : d ? `Try ${d.tries.length + 1} of ${TRIES}` : 'Fight for this ball'; $('bend').textContent = S.best ? `Endless (best ${S.best})` : 'Endless'; show('title'); }
+const HOW = () => touch ? [['ui_throw', 'Tap to throw, or hold and drag to aim'], ['ui_catch', 'Empty hands: tap right before the ball reaches you. A catch costs them a heart'], ['ui_dodge', 'Roll straight through a ball'], ['ui_jump', 'Jump, then throw from up there']]
+  : [['ui_throw', 'Click to throw where you point, or press J'], ['ui_catch', 'Empty hands: click or J right before it reaches you. A catch costs them a heart'], ['ui_dodge', 'Shift or K rolls straight through a ball'], ['ui_jump', 'A and D to move, W or Space to jump']];
+function pre(top, b, blurb, go) { $('ptop').textContent = top; $('pname').textContent = b.name; $('pblurb').textContent = blurb; ballPic($('pball'), b); $('how').replaceChildren(...HOW().flatMap(([i, t]) => [Object.assign(new Image(), { src: url[i] || '', alt: '' }), Object.assign(document.createElement('span'), { textContent: t })])); $('fight').onclick = go; show('pre'); }
+$('play').onclick = () => { const n = today(), b = B.ballOfDay(n), d = S.days[n]; if (d && (d.won || d.tries.length >= TRIES)) return dailyOver(n); const t = d ? d.tries.length : 0;
+  pre(`Day ${n}, try ${t + 1} of ${TRIES}`, b, b.blurb, () => start('daily', { day: n, a: b, b, seed: n * 101 + t, skill: B.skillOfDay(n) })); };
+$('bend').onclick = () => { const b = B.byId(S.equip) || B.RED; pre('Endless', b, 'You bring this ball. Every rival brings a different one, and each is better than the last. You get one heart back per win. Change your ball in the locker.', () => rival(0, 5, b)); };
+$('pback').onclick = home; $('block').onclick = () => openLocker(); $('bwork').onclick = () => openWork(); for (const b of document.querySelectorAll('.back')) b.onclick = home;
+function sheet(b, h, t, n, btns) { ballPic($('oball'), b); $('otitle').textContent = h; $('otext').textContent = t; $('onext').textContent = n; $('obtns').replaceChildren(...btns.map(([t, k, f]) => { const e = document.createElement('button'); e.textContent = t; e.className = k; e.onclick = () => f(e); return e; })); show('over'); }
+const hearts = n => '❤️'.repeat(n) + '🖤'.repeat(5 - n), mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function dailyOver(n) { const d = S.days[n], b = B.ballOfDay(n), left = TRIES - d.tries.length, copy = ['Copy result', 'gold', e => { const t = `Daily Dodge, day ${n}: ${b.name}\n${d.won ? `Won it on try ${d.tries.length} in ${mmss(d.time)}` : 'It got away'}\n${d.tries.map(hearts).join('\n')}`; navigator.clipboard.writeText(t).then(() => { e.textContent = 'Copied'; }, () => { e.textContent = 'Couldn\'t copy'; }); }];
+  if (d.won) sheet(b, `You won ${b.name}`, `Try ${d.tries.length}, ${d.tries[d.tries.length - 1]} of 5 hearts left, ${mmss(d.time)}.`, `${S.streak > 1 ? `${S.streak} days in a row. ` : ''}A new ball shows up at midnight.`, [copy, ['Use it in endless', 'go', () => { S.equip = b.id; save(); $('bend').onclick(); }], ['Home', '', home]]);
+  else if (left > 0) sheet(b, 'Knocked out', `${left} ${left > 1 ? 'tries' : 'try'} left to win ${b.name}.`, '', [['Go again', 'go', () => $('play').onclick()], ['Home', '', home]]);
+  else sheet(b, 'It got away', `You can still earn ${b.name} with its side quest: ${B.questText(b.quest).toLowerCase()}.`, 'A new ball shows up at midnight.', [owns(b.id) || S.quest?.id === b.id ? copy : ['Start the side quest', 'go', () => { takeQuest(b); openLocker(b.id); }], ...(owns(b.id) || S.quest?.id === b.id ? [] : [copy]), ['Home', '', home]]); }
+function endlessOver(n, b) { sheet(b, n === 1 ? '1 rival beaten' : `${n} rivals beaten`, `Your best run is ${S.best}.`, S.quest ? `Side quest: ${B.questText(B.byId(S.quest.id).quest)}. ${S.quest.n} so far.` : '', [['Run it back', 'go', () => rival(0, 5, b)], ['Locker', '', () => openLocker()], ['Home', '', home]]); }
+let sel = null;
+function openLocker(id) { sel = id || sel || S.equip; const n = Math.min(today(), B.DAILY.length), list = [B.RED, ...B.DAILY.slice(0, n)], have = list.filter(b => owns(b.id)).length; $('lcount').textContent = `You have ${have} of the ${list.length} balls so far. ${B.DAILY.length + 1 - list.length} more are on the way.`;
+  $('grid').replaceChildren(...list.map((b, i) => { const e = document.createElement('button'), k = document.createElement('canvas'); k.width = k.height = 96; ballPic(k, b); e.className = 'lk' + (owns(b.id) ? '' : ' no') + (S.equip === b.id ? ' eq' : '') + (sel === b.id ? ' sel' : ''); e.append(k, Object.assign(document.createElement('span'), { textContent: b.name })); e.onclick = () => { sel = b.id; const y = $('locker').scrollTop; openLocker(b.id); $('locker').scrollTop = y; }; return e; }));
+  const b = B.byId(sel) || B.RED, i = B.DAILY.indexOf(b) + 1, D = $('dbody'), el = (t, x, k) => Object.assign(document.createElement(t), { textContent: x, className: k || '' }), out = [el('h3', b.name), el('p', b.blurb)]; const btn = (t, k, f) => { const e = el('button', t, k); e.onclick = f; return e; };
+  if (owns(b.id)) out.push(S.equip === b.id ? btn('This is your endless ball', '', () => {}) : btn('Use it in endless', 'go', () => { S.equip = b.id; save(); openLocker(b.id); }));
+  else { const d = S.days[i], open = i === n && !(d && d.tries.length >= TRIES); if (open) out.push(btn('Fight for it today', 'go', () => $('play').onclick())); else { out.push(el('p', `Side quest: ${B.questText(b.quest)}.`)); if (S.quest?.id === b.id) { const bar = el('div', '', 'bar'), f = document.createElement('i'); f.style.width = Math.min(100, S.quest.n / goal(b) * 100) + '%'; bar.append(f); out.push(bar, el('p', `${S.quest.n} of ${goal(b)}`)); } else out.push(btn(S.quest ? `Switch to this quest (drops ${B.byId(S.quest.id).name})` : 'Start this side quest', 'go', () => { takeQuest(b); openLocker(b.id); })); } }
+  D.replaceChildren(...out); show('locker'); }
+
+// ---------- workshop ----------
+$('wball').replaceChildren(...[B.RED, ...B.DAILY].map((b, i) => Object.assign(document.createElement('option'), { value: b.id, textContent: i ? `Day ${i}: ${b.name}` : b.name })));
+$('wfight').onclick = () => test(B.byId($('wball').value), $('wskill').value / 100);
+$('wgo').onclick = () => { const n = Math.round(+$('wday').value); if (!(n >= 1)) return; S.shift = n === B.dayNumber() ? 0 : Math.min(n, 9999); save(); demo(); home(); toast(`Pretending it is day ${today()}.`); };
+let sure = 0; $('wreset').onclick = () => { if (Date.now() - sure > 4000) { sure = Date.now(); $('wreset').textContent = 'Tap again to erase'; setTimeout(() => { $('wreset').textContent = 'Erase my progress'; }, 4000); return; } sure = 0; S = blank(); save(); demo(); home(); };
+let target = null; const pick = a => { target = a; $('wfile').accept = a ? a.sound ? 'audio/*' : 'image/png,image/webp,image/gif' : 'image/*,audio/*'; $('wfile').multiple = !a; $('wfile').value = ''; $('wfile').click(); };
+$('wbatch').onclick = () => pick(null);
+$('wfile').onchange = async () => { const fs = [...$('wfile').files], bad = []; let ok = 0; for (const f of fs) { const stem = f.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[ -]+/g, '_'), a = target || ALL.find(x => x.id === stem); if (!a) { bad.push(`${f.name} doesn't match any name in the list`); continue; }
+    try { if (a.sound) { if (!ac) wake(); await ac.decodeAudioData(await f.arrayBuffer()).catch(() => { throw Error('is not a sound I can play'); }); raw.set(a.id, f); delete buf[a.id]; } else await setPic(a, f); mine[a.id] = true; ok++; await DB.run('readwrite', s => s.put(f, a.id)).catch(() => bad.push(`${f.name} works now but this browser won't remember it`)); } catch (e) { bad.push(`${f.name} ${e.message}`); } }
+  icons(); files(); $('wmsg').textContent = [ok ? `${ok} ${ok > 1 ? 'files' : 'file'} loaded.` : '', ...bad.map(t => t + '.')].join(' '); };
+const drop = async a => { delete mine[a.id]; await DB.run('readwrite', s => s.delete(a.id)).catch(() => {}); if (a.id.startsWith('rival_') || a.opt) { delete pic[a.id]; delete url[a.id]; raw.delete(a.id); delete buf[a.id]; } await stock(a).catch(() => {}); };
+$('wclear').onclick = async () => { for (const a of ALL) if (mine[a.id]) await drop(a); icons(); files(); $('wmsg').textContent = 'Back to the stand-ins.'; };
+function files() { const out = []; let g = ''; for (const a of ALL) { if (a.group !== g) { g = a.group; out.push(Object.assign(document.createElement('h3'), { textContent: g })); }
+    const r = document.createElement('div'), pv = document.createElement('div'), t = document.createElement('div'), bs = document.createElement('div'), P = pic[a.id]; r.className = 'as' + (mine[a.id] ? ' mine' : ''); pv.className = 'pv'; bs.className = 'btns';
+    if (P) { const k = document.createElement('canvas'); k.width = a.w * 2; k.height = a.h * 2; k.dataset.id = a.id; const x = k.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(P.im, 0, 0, P.im.width / P.n, P.im.height, 0, 0, k.width, k.height); pv.append(k); }
+    const mk = (e, x, k) => Object.assign(document.createElement(e), { textContent: x, className: k || '' }); t.append(mk('b', a.id + (a.sound ? '' : '.png')), mk('p', a.sound ? 'MP3 or WAV' : `${a.w} x ${a.h}${a.frames > 1 ? `, ${a.frames} frames` : ''}`, 'sz'), mk('p', a.what));
+    const b1 = mk('button', mine[a.id] ? 'Change' : 'Load mine'); b1.onclick = () => pick(a); bs.append(b1); if (mine[a.id]) { const b2 = mk('button', 'Remove'); b2.onclick = async () => { await drop(a); icons(); files(); }; bs.append(b2); } if (a.sound && a.id !== 'snd_music') { const b3 = mk('button', 'Play'); b3.onclick = () => snd(a.id.slice(4)); bs.append(b3); }
+    r.append(pv, t, bs); out.push(r); } $('alist').replaceChildren(...out); }
+$('reds').textContent = SWAP.map(s => s[0]).join(', ');
+function openWork() { $('wday').value = today(); files(); show('work'); }
+
+// ---------- controls ----------
+let touch = matchMedia('(pointer:coarse)').matches; const setTouch = v => { if (touch !== v) { touch = v; document.body.classList.toggle('touch', v); size(); } }; document.body.classList.toggle('touch', touch);
+addEventListener('pointerdown', e => setTouch(e.pointerType !== 'mouse'), true);
+const act = () => { const p = G.p[0]; if (p.hold) { if (!fresh()) thr = {}; } else grabP = true; };
+const D = $('dirs'), dirs = new Map(); const setDirs = () => { K.l = K.r = false; for (const v of dirs.values()) K[v] = true; $('L').classList.toggle('on', K.l); $('R').classList.toggle('on', K.r); };
+const dirAt = e => { const r = D.getBoundingClientRect(); dirs.set(e.pointerId, e.clientX < r.left + r.width / 2 ? 'l' : 'r'); setDirs(); };
+const grabPointer = (e, el) => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {} };
+D.onpointerdown = e => { grabPointer(e, D); dirAt(e); }; D.onpointermove = e => { if (dirs.has(e.pointerId)) dirAt(e); }; D.onpointerup = D.onpointercancel = e => { dirs.delete(e.pointerId); setDirs(); };
+const hold = (id, dn, up) => { const el = $(id); el.onpointerdown = e => { grabPointer(e, el); el.classList.add('on'); dn(e); }; el.onpointerup = el.onpointercancel = e => { el.classList.remove('on'); up && up(e); }; };
+hold('J', () => { jumpP = K.jump = true; }, () => { K.jump = false; }); hold('D', () => { dashP = true; });
+const A = $('act'); const fresh = () => G.t - G.p[0].got < 11; // a catch press that lands just after picking a ball up must not throw it away
+hold('act', e => { if (G.p[0].hold) aiming = { id: e.pointerId, x: e.clientX, y: e.clientY, v: null, soft: fresh(), at: e.timeStamp }; else grabP = true; }, e => { if (aiming && aiming.id === e.pointerId) { thr = e.type === 'pointercancel' || aiming.soft && !aiming.v && e.timeStamp - aiming.at < 160 ? null : aiming.v || {}; aiming = null; } $('knob').hidden = true; });
+A.onpointermove = e => { if (!aiming || aiming.id !== e.pointerId) return; const x = e.clientX - aiming.x, y = e.clientY - aiming.y, m = Math.hypot(x, y); aiming.v = m > 26 ? { x: Math.max(x, m * .15), y } : null; const k = Math.min(1, 44 / (m || 1)); $('knob').hidden = m <= 26; $('knob').style.transform = `translate(${x * k}px,${y * k}px)`; };
+$('pad').addEventListener('touchstart', e => e.preventDefault(), { passive: false }); $('pad').addEventListener('contextmenu', e => e.preventDefault());
+const world = e => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) * dpr - ox) / s, y: ((e.clientY - r.top) * dpr - oy) / s }; };
+const mouseAim = e => { const p = G.p[0], w = world(e); return { x: Math.max(6, w.x - p.x - 10), y: w.y - p.y + C.HAND }; };
+cv.onpointerdown = e => { if (mode === 'demo' || e.pointerType !== 'mouse') return; if (e.button === 2) { dashP = true; return; } if (G.p[0].hold) aiming = { id: e.pointerId, v: mouseAim(e) }; else grabP = true; };
+cv.onpointermove = e => { if (aiming && aiming.id === e.pointerId) aiming.v = mouseAim(e); }; cv.onpointerup = e => { if (aiming && aiming.id === e.pointerId) { thr = aiming.v; aiming = null; } }; cv.oncontextmenu = e => e.preventDefault();
+const KEYS = { KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyW: 'jump', ArrowUp: 'jump', Space: 'jump' };
+addEventListener('keydown', e => { if (mode === 'demo' || e.target.closest?.('input,select')) return; if (e.code === 'Escape') return pause(!paused); if (paused) return; const k = KEYS[e.code]; if (k) { e.preventDefault(); if (!e.repeat) { K[k] = true; if (k === 'jump') jumpP = true; } } else if (!e.repeat && (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyK')) dashP = true; else if (!e.repeat && (e.code === 'KeyJ' || e.code === 'KeyX')) act(); });
+addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) K[k] = false; });
+function pause(v) { if (mode === 'demo') return; paused = v; $('pnote').textContent = mode === 'daily' ? 'Quitting uses up this try.' : ''; $('mute').textContent = S.mute ? 'Sound off' : 'Sound on'; show(v ? 'paused' : null); music(!v); dirs.clear(); setDirs(); K.jump = false; aiming = null; }
+$('pause').onclick = () => { pause(true); $('pause').blur(); }; $('resume').onclick = () => pause(false); $('mute').onclick = () => { S.mute = !S.mute; save(); $('mute').textContent = S.mute ? 'Sound off' : 'Sound on'; };
+$('quit').onclick = () => { if (mode === 'daily') { G.over = 1; paused = false; finish(); } else if (mode === 'endless') { const { n, a } = info; demo(); endlessOver(n, a); } else { demo(); openWork(); } };
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'demo' && !paused) pause(true); });
+
+// ---------- drawing ----------
+let s = 1, ox = 0, oy = 0, VW = 0, VH = 0, dpr = 1;
+function size() { dpr = Math.min(3, devicePixelRatio || 1); const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; if (cv.width !== Math.round(w * dpr)) cv.width = Math.round(w * dpr); if (cv.height !== Math.round(h * dpr)) cv.height = Math.round(h * dpr);
+  s = Math.max(Math.min(cv.width / 320, cv.height / 190), cv.width / 480); VW = cv.width / s; VH = cv.height / s; const portrait = VH > 300; let deep = Math.max(20, Math.min(70, VH * .17)); if (mode === 'demo') deep = portrait ? VH * .5 : deep; ox = Math.round((VW - 320) / 2 * s); oy = Math.round((VH - Math.min(deep, 118)) * s); if (mode === 'demo' && portrait) oy = Math.round(VH * .465 * s); }
+const ro = new ResizeObserver(size); ro.observe($('stage'));
+function put(x, P, f, dx, dy, dw, dh) { const fw = P.im.width / P.n; x.imageSmoothingEnabled = P.im.height > dh * (x === c ? s : 1) * 1.01; x.drawImage(P.im, fw * f, 0, fw, P.im.height, dx, dy, dw, dh); }
+function ballImg(b) { const P = pic[b.art]; if (!P || !b.tint) return P; let t = tints.get(b.id); if (!t) { const k = document.createElement('canvas'); k.width = P.im.width; k.height = P.im.height; const x = k.getContext('2d'); x.drawImage(P.im, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = .45; x.fillStyle = b.tint; x.beginPath(); x.moveTo(0, 0); x.lineTo(k.width, 0); x.lineTo(0, k.height); x.fill(); t = Object.assign({}, P, { im: k }); tints.set(b.id, t); } return t; }
+function drawBall(x, b, bx, by, r, spin) { const P = ballImg(b); if (!P) return; x.save(); x.translate(bx, by); x.rotate(spin); const d = r * 2 * 24 / 22; put(x, P, 0, -d / 2, -d / 2, d, d); x.restore(); }
+function look(p) { // which animation and frame
+  if (p.hp <= 0) return ['out', Math.min(.99, G.overT / 26)]; if (G.over === p.i) return ['win', G.overT / 16 % 1]; if (p.hurt > 5) return ['hurt', 0]; if (p.dash) return ['dodge', 1 - p.dash / (C.T.dashT + 1)]; if (p.wind) return ['windup', G.t / 12 % 1]; if (p.thrown) return ['throw', 1 - p.thrown / 15]; if (p.grab) return ['catch', 0];
+  if (p.y < 0) return ['jump', p.vy < 0 ? 0 : .99]; if (Math.abs(p.vx) > .5) return ['run', p.run / 66 % 1]; return ['idle', G.t / 48 % 1]; }
+function man(p) {
+  const [n, f] = look(p), P = p.i ? pic['rival_' + n] || pic['blue_' + n] : pic['hero_' + n]; if (!P) return; let face = p.face; if (n === 'run' && !p.hold && p.vx * face < 0) face = -face; if (n === 'dodge' && p.dashDir) face = p.dashDir;
+  if (p.inv && !p.dash && p.hp > 0 && G.over < 0 && G.t % 8 < 3) c.globalAlpha = .35; c.save(); c.translate(Math.round(p.x * s) / s, Math.round(p.y * s) / s + 2); c.scale(face, 1); put(c, P, Math.min(P.n - 1, Math.floor(f * P.n)), -24, -48, 48, 48); c.restore(); c.globalAlpha = 1;
+  if (p.hold && p.hp > 0) { const b = p.hold, w = n === 'windup', bx = p.x + p.face * (w ? -15 : 13), by = p.y - (w ? 33 : 18); if (!(p.clock < 120 && p.clock % 16 < 6)) drawBall(c, b.def, bx, by, Math.min(b.r, 11), 0); }
+  if (p.wind && p.i) label('!', p.x, p.y - 54, '#ffd23d', 26); else if (p.hold && p.clock < 120 && !p.wind && G.over < 0) label(String(Math.ceil(p.clock / 60)), p.x, p.y - 52, '#fffaee', 22);
+}
+function label(t, x, y, f, z) { c.font = `${z}px "Jersey 10","Jersey 15",sans-serif`; c.textAlign = 'center'; c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = '#261630'; c.strokeText(t, x, y); c.fillStyle = f; c.fillText(t, x, y); }
+const trail = new Map(); let last = 0, beat = 1; // beat = how many 60ths of a second this screen refresh covers
+const mixNow = f => { const put = [...G.p, ...G.balls].map(o => { const x = o.x, y = o.y; if (o.px !== undefined && Math.abs(o.px - x) < 30) { o.x = o.px + (x - o.px) * f; o.y = o.py + (y - o.py) * f; } return [o, x, y]; }); return () => { for (const [o, x, y] of put) { o.x = x; o.y = y; } }; };
+function draw() {
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#1c5560'; c.fillRect(0, 0, cv.width, cv.height); let sx = 0, sy = 0; if (shake > 0) { if (!calm) { sx = (Math.random() - .5) * shake * .7 * s; sy = (Math.random() - .5) * shake * .5 * s; } shake -= .6 * beat; }
+  c.setTransform(s, 0, 0, s, Math.round(ox + sx), Math.round(oy + sy));
+  if (pic.court_wall) put(c, pic.court_wall, 0, -80, -430, 480, 420); if (pic.court_floor) { put(c, pic.court_floor, 0, -80, -10, 480, 120); if (VH - oy / s > 110) { c.fillStyle = '#c47a30'; c.fillRect(-90, 110, 500, 400); } }
+  for (const z of G.ice) if (pic.fx_ice) { c.globalAlpha = Math.min(1, z.t / 40); put(c, pic.fx_ice, 0, z.x - 36, -4, 72, 10); c.globalAlpha = 1; }
+  c.fillStyle = '#26163055'; const sh = (x, w) => { c.beginPath(); c.ellipse(x, 2, w, 2.6, 0, 0, 7); c.fill(); }; for (const p of G.p) sh(p.x, 11); for (const b of G.balls) if (b.held < 0) sh(b.x, b.r * .8);
+  man(G.p[1]); man(G.p[0]);
+  if (aiming && G.p[0].hold) { const pts = C.path(G, G.p[0], aiming.v); pts.forEach(([x, y], i) => { c.globalAlpha = 1 - i / (pts.length + 2); c.fillStyle = '#261630'; c.fillRect(x - 2.5, y - 2.5, 5, 5); c.fillStyle = '#fffaee'; c.fillRect(x - 1.5, y - 1.5, 3, 3); }); c.globalAlpha = 1; }
+  for (const b of G.balls) { if (b.held >= 0) { trail.delete(b.id); continue; } let t = trail.get(b.id); if (!t) trail.set(b.id, t = []); if (b.live >= 0 && !C.hidden(b)) { if (!paused && G.stop <= 0 && b.trailT !== G.t) { b.trailT = G.t; t.push([b.x, b.y]); } if (t.length > 9) t.shift(); c.fillStyle = b.live ? '#7fb4ff' : '#ffd23d'; t.forEach(([x, y], i) => { c.globalAlpha = i / 16; c.beginPath(); c.arc(x, y, b.r * (.35 + i * .06), 0, 7); c.fill(); }); c.globalAlpha = 1; } else t.length = 0;
+    if (!C.hidden(b)) { if (b.fuse && b.fuse % 8 < 4) { c.fillStyle = '#fffaee'; c.beginPath(); c.arc(b.x, b.y, b.r + 3, 0, 7); c.fill(); } const j = b.stopped ? Math.sin(G.t) * 1.2 : 0; drawBall(c, b.def, b.x + j, b.y, b.r, b.spin); } }
+  if (trail.size > 40) trail.clear();
+  for (const f of fx) { const P = pic[f.k]; if (P) { const n = Math.floor(f.t / 4); if (n < P.n) { const w = P.w * f.s; put(c, P, n, f.x - w / 2, f.y - w / 2, w, w); } else f.dead = true; } else f.dead = true; if (!paused) f.t += beat; } fx = fx.filter(f => !f.dead);
+}
+function hud() { const p = G.p, k = p.map(q => q.hp + '/' + q.max).join() + mode + (info.n || 0); if (k !== hpShown && mode !== 'demo') { hpShown = k; p.forEach((q, i) => $('h' + i).replaceChildren(...Array.from({ length: q.max }, (_, j) => Object.assign(new Image(), { src: url[(i ? q.max - 1 - j : j) < q.hp ? 'ui_heart' : 'ui_heart_empty'] || '', alt: '' })))); $('n1').textContent = mode === 'endless' ? `Rival ${info.n + 1}` : 'Rival'; }
+  const a = p[0].hold ? 'throw' : 'catch'; if (a !== actIcon) { actIcon = a; $('ia').src = url['ui_' + a] || ''; $('al').textContent = a === 'throw' ? 'Throw' : 'Catch'; $('as').textContent = a === 'throw' ? 'drag to aim' : 'time it'; A.classList.toggle('grab', a === 'catch'); } }
+function loop(t) { requestAnimationFrame(loop); const d = Math.min(100, t - last); last = t; beat = d / (1000 / 60); if (!paused) { clock += d; while (clock >= 1000 / 60) { clock -= 1000 / 60; tick(); } } const undo = paused ? null : mixNow(clock / (1000 / 60)); draw(); undo && undo(); hud(); }
+let ff = 0; const flip = setInterval(() => { if ($('work').hidden) return; ff++; for (const k of document.querySelectorAll('#alist canvas')) { const P = pic[k.dataset.id]; if (!P || P.n < 2) continue; const x = k.getContext('2d'); x.clearRect(0, 0, k.width, k.height); x.imageSmoothingEnabled = false; const w = P.im.width / P.n; x.drawImage(P.im, w * (calm ? 0 : ff % P.n), 0, w, P.im.height, 0, 0, k.width, k.height); } }, 160);
+// On the public site the Workshop (day skipping, test fights, art loading) is hidden. Add #workshop to the address to open it.
+const wantWork = () => location.hash === '#workshop'; $('bwork').hidden = /github\.io$/.test(location.hostname) && !wantWork(); addEventListener('hashchange', () => { if (wantWork()) { $('bwork').hidden = false; if (mode === 'demo') openWork(); } });
+markDone(); demo(); home(); loadAll().then(() => { size(); if (!$('title').hidden) home(); }); requestAnimationFrame(loop);
+window.DD = { get G() { return G; }, get S() { return S; }, tick, pic, brain: C.brain, think: C.think, pilot(k) { ai0 = k === null ? null : C.brain(k, Math.random); }, get mode() { return mode; } }; // for testing
+}

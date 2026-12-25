@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Chemle</title>
+<meta name="description" content="Find the mystery element in six guesses.">
+<meta property="og:title" content="Chemle"><meta property="og:description" content="Find the mystery element in six guesses."><meta property="og:url" content="https://thewill63.github.io/chemle/"><meta property="og:image" content="https://thewill63.github.io/shots/chemle.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="https://thewill63.github.io/icon.svg">
+
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header><h1>Chemle</h1><p id="dayline"></p><button id="mode" class="line">Practice round</button></header>
+
+<main>
+<section id="play" aria-label="Mystery element">
+  <div id="label" aria-live="polite"></div>
+  <div id="board">
+    <div class="row heads"><span></span><span>Radius, pm</span><span>Electro&shy;negativity</span><span>Common ions</span><span>Type</span><span>At 25 °C</span></div>
+    <div id="rows"></div>
+    <p class="key"><b class="hit">Match</b> <b class="near">Close</b> <b class="miss">No</b> <span>Arrows point toward the mystery element: ↑ means its number is higher.</span></p>
+  </div>
+</section>
+
+<section id="tablewrap">
+  <form id="bar">
+    <input id="find" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Type or tap an element" aria-label="Element name or symbol">
+    <button id="go" disabled>Guess</button>
+    <button id="clue" type="button" class="line">Give me a clue</button>
+    <button id="hint" type="button" class="line">Show what fits</button>
+  </form>
+  <p id="cluetext" role="status"></p>
+  <div id="shade"><span>Shade the table by</span><button type="button" data-k="r">Radius</button><button type="button" data-k="en">Electronegativity</button></div>
+  <div class="scroll"><div id="table"></div></div>
+  <p id="msg" role="status"></p>
+</section>
+
+<section id="reps">
+  <div class="top"><h2>Today's five</h2><p id="dots"></p></div>
+  <div id="card"></div>
+</section>
+
+<section id="progress">
+  <h2>What you know</h2>
+  <div id="games"></div>
+  <p id="sub"></p>
+  <div id="topics"></div>
+</section>
+</main>
+<script src="elements.js"></script>
+<script src="clues.js"></script>
+<script src="cards.js"></script>
+<script src="game.js"></script>
+<script src="../bar.js"></script></body></html>

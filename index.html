@@ -1,1 +1,73 @@
-<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Daily games</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#1f4d2b;color:#fff;font:700 28px Georgia">Daily games are going up tonight.</body></html>
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Daily games</title>
+<meta name="description" content="Free browser games with one new round every day.">
+<meta property="og:title" content="Daily games"><meta property="og:description" content="Free browser games with one new round every day."><meta property="og:url" content="https://thewill63.github.io/"><meta property="og:image" content="https://thewill63.github.io/shots/daily-dodge.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="https://thewill63.github.io/icon.svg">
+
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rokkitt:wght@500;700;800&family=Jersey+10&family=Bowlby+One&family=Jacquard+12&family=Asap+Condensed:wght@800&family=Goudy+Bookletter+1911&family=Barlow+Condensed:wght@700&display=swap">
+<style>
+:root{color-scheme:dark;--green:#1f5130;--deep:#14371f;--white:#fffdf4;--sun:#ffd54a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--green);color:var(--white);font:500 19px/1.35 Rokkitt,Rockwell,Georgia,serif}
+.w{width:min(1240px,100% - 32px);margin:0 auto}
+header{padding:clamp(20px,3.4vw,44px) 0 clamp(16px,2vw,26px);display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 32px}
+h1{margin:0;font-size:clamp(48px,8vw,96px);line-height:.86;font-weight:800;letter-spacing:-.02em}
+header p{margin:0;font-size:clamp(18px,1.8vw,22px)}header b{display:block;color:var(--sun);font-weight:700}
+#games{display:grid;grid-template-columns:repeat(calc(var(--n)*2),1fr);gap:clamp(10px,1.4vw,18px);list-style:none;margin:0;padding:0 0 48px}
+li{grid-column:span 2}li:nth-child(-n+2){grid-column:span var(--n)}
+a.g{position:relative;display:flex;flex-direction:column;height:100%;background:var(--c);color:var(--t);text-decoration:none;overflow:hidden;border-radius:6px;transition:transform .15s}
+a.g:hover{transform:translateY(-4px)}a.g:focus-visible{outline:4px solid var(--sun);outline-offset:3px}
+.g img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;object-position:var(--p,50% 50%);background:var(--c)}
+li:nth-child(-n+2) img{aspect-ratio:2/1}
+.g div{padding:12px 16px 16px;flex:1}
+h2{margin:0 0 4px;font:var(--f);line-height:1}
+.g p{margin:0;font-size:18px;line-height:1.25;text-wrap:pretty}
+.done{position:absolute;top:10px;right:10px;background:var(--sun);color:#1c2b12;font-weight:700;font-size:17px;line-height:1;padding:7px 10px 6px;border-radius:4px}
+footer{background:var(--deep);padding:22px 0 28px;font-size:17px}footer p{margin:0;max-width:70ch}
+@media(max-width:760px){#games{grid-template-columns:1fr 1fr}li{grid-column:span 1}li:nth-child(-n+2),li:last-child:nth-child(odd){grid-column:span 2}.g div{padding:10px 12px 14px}.g p{font-size:16px}.g h2{font-size:calc(var(--s)*.86)}}
+@media(prefers-reduced-motion:reduce){a.g{transition:none}}
+</style></head><body>
+<header class="w"><h1>Daily games</h1><p><b id="date"></b><span id="next">New rounds at midnight</span></p></header>
+<main class="w"><ul id="games"></ul></main>
+<footer><div class="w"><p>Free, no ads and no account. Streaks and results are saved in this browser only. Rare Souls is a fan game, not made or endorsed by Valve.</p></div></footer>
+<script>
+{
+const GAMES = [{"slug": "daily-dodge", "name": "Daily Dodge", "line": "One-on-one dodgeball with a new trick ball every day."}, {"slug": "beast-of-the-day", "name": "Beast of the Day", "line": "One creature fight, no luck. Win it in the fewest moves."}, {"slug": "long-walk", "name": "Long Walk", "line": "See a real route on the map and guess how long it takes to walk."}, {"slug": "rare-souls", "name": "Rare Souls", "line": "Deadlock trivia where the answer nobody else picks pays most."}, {"slug": "chemle", "name": "Chemle", "line": "Find the mystery element in six guesses."}];
+// colour, text colour, title font, title size, picture position
+const LOOK = {
+  'daily-dodge': ['#e23b2e', '#fffaee', '400 54px "Jersey 10",sans-serif', '54px', '50% 88%'],
+  'beast-of-the-day': ['#f2b632', '#1d1a2b', '400 34px "Bowlby One",Impact,sans-serif', '34px', '50% 70%'],
+  'here-lies': ['#2f468c', '#fff6dc', '400 46px "Jacquard 12",serif', '46px', '50% 80%'],
+  'long-walk': ['#fc4c02', '#1a0b02', '800 38px "Asap Condensed",sans-serif', '38px', '50% 30%'],
+  'rare-souls': ['#0b110d', '#ffefd7', '400 38px "Goudy Bookletter 1911",Georgia,serif', '38px', '50% 50%'],
+  'chemle': ['#4b0f41', '#ffffff', '700 40px "Barlow Condensed",sans-serif', '40px', '0% 0%'],
+};
+const pad = n => String(n).padStart(2, '0'), local = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const list = document.getElementById('games');
+list.style.setProperty('--n', Math.max(1, GAMES.length - 2)); // two big tiles, the rest share the next row
+for (const g of GAMES) {
+  const [c, t, f, s, p] = LOOK[g.slug] || ['#14371f', '#fffdf4', '800 38px Rokkitt,serif', '38px', '50% 50%'];
+  const li = document.createElement('li'), a = document.createElement('a'), img = new Image(), d = document.createElement('div'), h = document.createElement('h2'), q = document.createElement('p');
+  a.className = 'g'; a.href = g.slug + '/'; a.dataset.slug = g.slug;
+  for (const [k, v] of [['--c', c], ['--t', t], ['--f', f], ['--s', s], ['--p', p]]) a.style.setProperty(k, v);
+  img.src = `shots/${g.slug}.jpg`; img.alt = ''; h.textContent = g.name; q.textContent = g.line;
+  d.append(h, q); a.append(img, d); li.append(a); list.append(li);
+}
+// A game marks itself finished by saving today's local date under daily-done-<slug>.
+let shown = '';
+function tick() {
+  const n = new Date(), day = local(n), m = Math.ceil((new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) - n) / 6e4);
+  document.getElementById('next').textContent = m > 59 ? `New rounds in ${Math.floor(m / 60)}h ${m % 60}m` : `New rounds in ${m} min`;
+  if (shown !== day) { shown = day; document.getElementById('date').textContent = n.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); }
+  for (const a of document.querySelectorAll('a.g')) {
+    let done = false; try { done = localStorage.getItem('daily-done-' + a.dataset.slug) === day; } catch (e) {}
+    const old = a.querySelector('.done');
+    if (done && !old) { const s = document.createElement('span'); s.className = 'done'; s.textContent = 'Done today'; a.append(s); } else if (!done && old) old.remove();
+  }
+}
+tick(); setInterval(tick, 15000); addEventListener('pageshow', tick);
+}
+</script>
+</body></html>
