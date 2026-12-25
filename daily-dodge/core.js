@@ -2,6 +2,12 @@
 (function (root) {
 const W = 320, MID = 160, HAND = 22, TALL = 34, WIDE = 8;
 const T = { run: 1.95, jump: 5.1, g: .27, dash: 4.6, dashT: 13, dashCd: 38, catchT: 18, catchRec: 13, perfect: 6, inv: 75, clock: 300, speed: 4.6, ballG: .045, hearts: 5 };
+// Phones round Math.sin and friends differently, which would slowly pull an online match apart. These use only + - * / and sqrt, which are identical everywhere.
+const PI = Math.PI, hypot = (x, y) => Math.sqrt(x * x + y * y);
+const sin = a => { a -= Math.round(a / (2 * PI)) * 2 * PI; if (a > PI / 2) a = PI - a; else if (a < -PI / 2) a = -PI - a; const q = a * a; return a * (1 - q / 6 * (1 - q / 20 * (1 - q / 42 * (1 - q / 72 * (1 - q / 110 * (1 - q / 156)))))); };
+const cos = a => sin(a + PI / 2);
+const atan = z => { let k = 1; for (let i = 0; i < 3; i++) { z = z / (1 + Math.sqrt(1 + z * z)); k *= 2; } const q = z * z; return k * z * (1 - q * (1 / 3 - q * (1 / 5 - q * (1 / 7 - q * (1 / 9 - q / 11))))); };
+const atan2 = (y, x) => x > 0 ? atan(y / x) : x < 0 ? atan(y / x) + (y < 0 ? -PI : PI) : y > 0 ? PI / 2 : y < 0 ? -PI / 2 : 0;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const has = (b, t) => b.def.tr.includes(t);
 
@@ -24,19 +30,19 @@ const ev = (g, k, d) => g.ev.push(Object.assign({ k }, d));
 const pace = (b, spin) => flight(b.def).sp * (spin > 0 ? 1.06 : spin < 0 ? .93 : 1) * (1 + .15 * (b.heat || 0));
 function arm(g, p, b, a, spin = 0) { // puts ball b in flight from p's hand with speed a
   const f = flight(b.def), q = g.p[1 - p.i], fast = g.t > 4500 ? 1.3 : 1, r = has(b, 'snow') ? b.r0 * .65 : b.r0;
-  Object.assign(b, { held: -1, live: p.i, by: p.i, t: 0, n: 0, r, g: f.g, x: p.x + p.face * 10, y: p.y - Math.max(HAND, has(b, 'balloon') ? r + 8 : 0), vx: a.x * fast, vy: a.y * fast, dodged: false, air: p.y < -4, stopped: 0, fuse: 0, sp: pace(b, spin) * fast, spun: spin, cv: (spin > 0 ? .085 : spin < 0 ? -.034 : 0) * (f.sp / T.speed) ** 2 * (has(b, 'balloon') || has(b, 'banana') ? .35 : 1), kick: false, split: false, wall: false, back: false, up: false, chick: 0, pull: 0, wraps: 0, slip: false, safe: 0, qy: q.y,
+  Object.assign(b, { held: -1, live: p.i, by: p.i, t: 0, n: 0, r, g: f.g, x: p.x + p.face * 10, y: p.y - Math.max(HAND, has(b, 'balloon') ? r + 8 : 0), vx: a.x * fast, vy: a.y * fast, dodged: false, air: p.y < -4, stopped: 0, fuse: 0, sp: pace(b, spin) * fast, spun: spin, cv: (spin > 0 ? .085 : spin < 0 ? -.034 : 0) * (f.sp / T.speed) * (f.sp / T.speed) * (has(b, 'balloon') || has(b, 'banana') ? .35 : 1), kick: false, split: false, wall: false, back: false, up: false, chick: 0, pull: 0, wraps: 0, slip: false, safe: 0, qy: q.y,
     turn: clamp(q.x + p.face * 30, 24, W - 24), rise: q.x - p.face * 66 });
 }
 // A plain tap throws straight at where they are right now. It tries a fan of angles with the real ball and keeps the best one, so every trick and mix can reach.
 function autoAim(g, p, b, spin = 0) {
   const q = g.p[1 - p.i], sp = pace(b, spin), ty = q.y - TALL / 2; let best = null;
-  const test = deg => { const a = { x: Math.cos(deg * Math.PI / 180) * sp * p.face, y: Math.sin(deg * Math.PI / 180) * sp }, c = Object.assign({}, b, { sim: true }); arm(g, p, c, a, spin); let near = 1e9;
-    for (let i = 0; i < 130 && c.live >= 0; i++) { fly(g, c); const d = Math.max(0, Math.hypot(c.x - q.x, c.y - ty) - 3) + i * .12; if (d < near) near = d; if (c.fuse) break; } near += Math.abs(deg) * .03; if (!best || near < best.near) best = { near, deg, a }; };
+  const test = deg => { const a = { x: cos(deg * Math.PI / 180) * sp * p.face, y: sin(deg * Math.PI / 180) * sp }, c = Object.assign({}, b, { sim: true }); arm(g, p, c, a, spin); let near = 1e9;
+    for (let i = 0; i < 130 && c.live >= 0; i++) { fly(g, c); const d = Math.max(0, hypot(c.x - q.x, c.y - ty) - 3) + i * .12; if (d < near) near = d; if (c.fuse) break; } near += Math.abs(deg) * .03; if (!best || near < best.near) best = { near, deg, a }; };
   for (let d = -66; d <= 36; d += 3) test(d); const m = best.deg; test(m - 1.5); test(m + 1.5); return best.a;
 }
 function launch(g, p) {
   const b = p.hold; if (!b) return; const sp = pace(b, p.spin); let a = p.aim;
-  if (a) { const m = Math.hypot(a.x, a.y) || 1; a = { x: a.x / m * sp, y: a.y / m * sp }; if (a.x * p.face < sp * .25) a.x = p.face * sp * .25; } else a = autoAim(g, p, b, p.spin);
+  if (a) { const m = hypot(a.x, a.y) || 1; a = { x: a.x / m * sp, y: a.y / m * sp }; if (a.x * p.face < sp * .25) a.x = p.face * sp * .25; } else a = autoAim(g, p, b, p.spin);
   arm(g, p, b, a, p.spin); p.hold = null; p.aim = null; p.thrown = 14; if (has(b, 'moon')) g.moon = 200; if (has(b, 'dizzy')) g.p[1 - p.i].dizzy = 110; ev(g, 'throw', { i: p.i, x: b.x, y: b.y, heat: b.heat || 0 });
 }
 function die(g, b, quiet) { // no longer dangerous
@@ -48,27 +54,27 @@ function die(g, b, quiet) { // no longer dangerous
 function blow(g, b) {
   if (b.sim) { b.live = -1; return; }
   const o = b.live, q = g.p[1 - o]; ev(g, 'boom', { x: b.x, y: b.y }); b.fuse = 0;
-  if (Math.hypot(q.x - b.x, q.y - 14 - b.y) < 42 && !q.dash && !q.inv) hurt(g, q, Math.sign(q.x - b.x) || 1, b);
+  if (hypot(q.x - b.x, q.y - 14 - b.y) < 42 && !q.dash && !q.inv) hurt(g, q, Math.sign(q.x - b.x) || 1, b);
   die(g, b, true); if (b.gone) return; b.vy = -3.4; b.vx = (rnd(g) - .5) * 2.5;
 }
 function fly(g, b) { // one step of a live ball
   const o = b.live, dir = o ? -1 : 1, q = g.p[1 - o]; b.t++;
   if (b.fuse) { if (--b.fuse <= 0) blow(g, b); return; }
-  if (b.stopped > 0) { if (--b.stopped === 0) { const dx = q.x - b.x, dy = q.y - TALL / 2 - b.y, m = Math.hypot(dx, dy) || 1, s = Math.max(5.6, b.sp * 1.25); b.vx = dx / m * s; b.vy = dy / m * s; b.g = b.cv = 0; if (!b.sim) ev(g, 'go', { x: b.x, y: b.y }); } return; }
+  if (b.stopped > 0) { if (--b.stopped === 0) { const dx = q.x - b.x, dy = q.y - TALL / 2 - b.y, m = hypot(dx, dy) || 1, s = Math.max(5.6, b.sp * 1.25); b.vx = dx / m * s; b.vy = dy / m * s; b.g = b.cv = 0; if (!b.sim) ev(g, 'go', { x: b.x, y: b.y }); } return; }
   if (b.safe > 0) b.safe--;
   if (b.chick) { if (--b.chick <= 0) { die(g, b); return; } b.vx += clamp(Math.sign(q.x - b.x) * 1.6 - b.vx, -.13, .13); b.x += b.vx; b.y = -b.r; return; }
   if (b.pull) { if (--b.pull <= 0) { b.vy = -2; die(g, b, true); if (!b.sim) ev(g, 'puff', { x: b.x, y: b.y }); return; } b.spin += .3; if (!b.sim) { if (!q.dash && !q.hurt) q.x += clamp(b.x - q.x, -1, 1) * 1.4; for (const c of g.balls) if (c !== b && c.live < 0 && c.held < 0) c.vx += Math.sign(b.x - c.x) * .12; } return; }
   if (has(b, 'hole') && (b.x - MID) * dir > 16 && ((b.x - q.x) * dir > -40 || b.t > 60)) { b.pull = 120; b.vx = b.vy = 0; if (!b.sim) ev(g, 'pull', { x: b.x, y: b.y }); return; }
   if (has(b, 'copycat')) { b.y += q.y - b.qy; b.qy = q.y; }
   if (has(b, 'redlight') && b.t === 17) { b.stopped = 26; if (!b.sim) ev(g, 'halt', { x: b.x, y: b.y }); return; }
-  if (has(b, 'rocket') && b.stopped === 0) { const s = Math.hypot(b.vx, b.vy); if (s < 8.5) { b.vx *= 1.055; b.vy *= 1.055; } }
+  if (has(b, 'rocket') && b.stopped === 0) { const s = hypot(b.vx, b.vy); if (s < 8.5) { b.vx *= 1.055; b.vy *= 1.055; } }
   if (has(b, 'comeback')) { if (!b.back && (b.x - b.turn) * dir > 0) b.back = true; if (b.back && b.vx * dir > -b.sp) { b.vx -= dir * .42; if (b.vx * dir <= 0) { const n = Math.max(20, Math.abs(b.x - g.p[o].x) / b.sp); b.vy = clamp((-HAND - b.y) / n, -1, 1); } } }
   if (has(b, 'banana') && !b.up && (b.x - b.rise) * dir > 0) { b.up = true; b.g = -.05; b.vy = -Math.abs(b.sp) * .3; }
   if (has(b, 'snow')) b.r = Math.min(b.r0 * 2.1, b.r + .24 * b.r0 / 8);
   if (has(b, 'triplets') && !b.clone && !b.split && b.t === 13) { b.split = true; if (!b.sim) { for (const s of [-1, 1]) { const c = Object.assign({}, b, { id: ++g.uid, clone: true, vy: b.vy + s * 1.05 }); g.balls.push(c); } ev(g, 'split', { x: b.x, y: b.y }); } }
-  if (has(b, 'magnet') && (q.x - b.x) * Math.sign(b.vx) > 14) { const a = Math.atan2(b.vy, b.vx), w = Math.atan2(q.y - TALL / 2 - b.y, q.x - b.x); let d = w - a; d = Math.atan2(Math.sin(d), Math.cos(d)); const n = a + clamp(d, -.035, .035), s = Math.hypot(b.vx, b.vy); b.vx = Math.cos(n) * s; b.vy = Math.sin(n) * s; }
+  if (has(b, 'magnet') && (q.x - b.x) * Math.sign(b.vx) > 14) { const a = atan2(b.vy, b.vx), w = atan2(q.y - TALL / 2 - b.y, q.x - b.x); let d = w - a; d = atan2(sin(d), cos(d)); const n = a + clamp(d, -.035, .035), s = hypot(b.vx, b.vy); b.vx = cos(n) * s; b.vy = sin(n) * s; }
   b.vy += b.g + b.cv; b.x += b.vx; b.y += b.vy;
-  if (has(b, 'bee')) b.y += Math.cos(b.t * .26) * 4.4; if (has(b, 'balloon')) b.y += Math.sin(b.t * .11) * .9;
+  if (has(b, 'bee')) b.y += cos(b.t * .26) * 4.4; if (has(b, 'balloon')) b.y += sin(b.t * .11) * .9;
   b.spin += b.spun ? b.spun * dir * .55 : b.vx * .07;
   if (b.y > -b.r) { b.y = -b.r;
     if (has(b, 'superb') && b.n < 3) { b.n++; b.vy = -Math.max(3.1, Math.abs(b.vy) * .95); if (!b.sim) ev(g, 'bounce', { x: b.x, y: b.y }); }
@@ -87,7 +93,7 @@ function fly(g, b) { // one step of a live ball
   if (b.y < -300) b.vy = Math.abs(b.vy) + .5;
   if (b.t > 420) die(g, b);
 }
-function touching(b, p) { const nx = clamp(b.x, p.x - WIDE, p.x + WIDE), ny = clamp(b.y, p.y - TALL, p.y), r = b.r * .82; return (b.x - nx) ** 2 + (b.y - ny) ** 2 < r * r; }
+function touching(b, p) { const nx = clamp(b.x, p.x - WIDE, p.x + WIDE), ny = clamp(b.y, p.y - TALL, p.y), r = b.r * .82; const dx = b.x - nx, dy = b.y - ny; return dx * dx + dy * dy < r * r; }
 function hurt(g, p, dir, b) {
   if (b && has(b, 'thief') && b.by === 1 - p.i) { const o = g.p[b.by]; if (o.hp < o.max) { o.hp++; ev(g, 'steal', { i: o.i, x: o.x, y: o.y - 40 }); } }
   p.hp--; p.taken++; p.inv = T.inv; p.hurt = 22; p.vx = dir * 2.6; p.vy = -2.4; p.wind = 0; p.grab = p.rec = 0; g.stop = 7;
@@ -126,7 +132,7 @@ function step(g, a, b) {
   stepFighter(g, g.p[0], a || {}); stepFighter(g, g.p[1], b || {});
   if (g.moon > 0) g.moon--;
   for (const b of g.balls) if (b.pot > 0 && g.over < 0 && --b.pot === 0) { // hot potato goes off, wherever it is
-    if (b.held >= 0) { g.p[b.held].hold = null; g.p[b.held].wind = 0; } ev(g, 'boom', { x: b.x, y: b.y }); for (const p of g.p) if (p.hp > 0 && !p.inv && !p.dash && Math.hypot(p.x - b.x, p.y - 16 - b.y) < 44) hurt(g, p, Math.sign(p.x - b.x) || -p.face, null);
+    if (b.held >= 0) { g.p[b.held].hold = null; g.p[b.held].wind = 0; } ev(g, 'boom', { x: b.x, y: b.y }); for (const p of g.p) if (p.hp > 0 && !p.inv && !p.dash && hypot(p.x - b.x, p.y - 16 - b.y) < 44) hurt(g, p, Math.sign(p.x - b.x) || -p.face, null);
     b.held = b.live = -1; b.heat = b.spun = b.stopped = b.fuse = 0; b.g = .2; b.r = b.r0; b.vy = -3.6; b.vx = (rnd(g) - .5) * 2.5; if (b.clone) b.gone = true; }
   for (const z of g.ice) z.t--; g.ice = g.ice.filter(z => z.t > 0);
   for (const b of g.balls.slice()) {
@@ -148,14 +154,14 @@ function step(g, a, b) {
       b.wall = false; if (g.over < 0) for (const p of g.p) if (!p.hold && p.hp > 0 && !p.wind && !p.hurt && b.y > -52 && Math.abs(b.x - p.x) < 9 + b.r && b.y > p.y - TALL - 4 && b.y - b.r < p.y + 2) { take(g, p, b); ev(g, 'pick', { i: p.i }); break; }
     }
   }
-  const L = g.balls.filter(b => b.live >= 0 && !b.fuse && !b.gone); for (const a of L) for (const b of L) if (a.live === 0 && b.live === 1 && Math.hypot(a.x - b.x, a.y - b.y) < (a.r + b.r) * .85) { // two throws meet in midair
+  const L = g.balls.filter(b => b.live >= 0 && !b.fuse && !b.gone); for (const a of L) for (const b of L) if (a.live === 0 && b.live === 1 && hypot(a.x - b.x, a.y - b.y) < (a.r + b.r) * .85) { // two throws meet in midair
     ev(g, 'clash', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }); for (const o of [a, b]) { o.vx *= -.35; o.vy = -2.2; die(g, o, true); } }
   g.balls = g.balls.filter(b => !b.gone);
 }
 
 // The rival. It only gets the same buttons you do. skill runs 0 to 1.
 function brain(skill, rand) { return { skill, rand, seen: new Map(), throwAt: 0, spot: 0, spotT: 0, jumpHold: 0, hop: false }; }
-function when(g, b, p) { const c = Object.assign({}, b, { sim: true }); for (let i = 1; i < 34; i++) { fly(g, c); if (c.live < 0) return null; if (c.fuse) return Math.hypot(p.x - c.x, p.y - 14 - c.y) < 48 ? { n: i + c.fuse, y: c.y, x: c.x, boom: true } : null; if (touching(c, p)) return { n: i, y: c.y, x: c.x }; } return null; }
+function when(g, b, p) { const c = Object.assign({}, b, { sim: true }); for (let i = 1; i < 34; i++) { fly(g, c); if (c.live < 0) return null; if (c.fuse) return hypot(p.x - c.x, p.y - 14 - c.y) < 48 ? { n: i + c.fuse, y: c.y, x: c.x, boom: true } : null; if (touching(c, p)) return { n: i, y: c.y, x: c.x }; } return null; }
 const hidden = b => b.live >= 0 && !b.pull && !b.chick && has(b, 'ghost') && b.t > 9 && b.t < 27;
 function think(g, i, m) { const k = plan(g, i, m), d = g.p[i].dizzy; if (d > 1 && d < 80 + 25 * m.skill) [k.l, k.r] = [k.r, k.l]; return k; } // it takes the rival a moment to notice it's dizzy
 function plan(g, i, m) {
@@ -180,7 +186,7 @@ function plan(g, i, m) {
     if (!m.throwAt) { m.throwAt = g.t + Math.round((30 + R() * 80) * (1.35 - .6 * s)); if (p.hold.pot) m.throwAt = Math.min(m.throwAt, g.t + 20 + Math.round(R() * 45)); m.hop = R() < .35; m.spin = R() < s * .65 ? (R() < .5 ? 1 : -1) : 0; }
     if (g.t >= m.throwAt) {
       if (m.hop && p.y >= 0) { k.jumpP = k.jump = true; m.jumpHold = 16; m.hop = false; m.throwAt = g.t + 3; }
-      else { const a = autoAim(g, p, p.hold, m.spin), er = (R() - .5) * (.3 - .22 * s), lead = s > .45 ? q.vx * .5 * (s - .3) : 0, ax = a.x + lead; k.thr = { x: ax * Math.cos(er) - a.y * Math.sin(er), y: ax * Math.sin(er) + a.y * Math.cos(er), spin: m.spin }; }
+      else { const a = autoAim(g, p, p.hold, m.spin), er = (R() - .5) * (.3 - .22 * s), lead = s > .45 ? q.vx * .5 * (s - .3) : 0, ax = a.x + lead; k.thr = { x: ax * cos(er) - a.y * sin(er), y: ax * sin(er) + a.y * cos(er), spin: m.spin }; }
     }
   }
   if (gx === null) { if (g.t > m.spotT) { m.spotT = g.t + 30 + R() * 60; m.spot = MID + side * (45 + R() * 95); } gx = m.spot; }
@@ -192,7 +198,7 @@ function copy(g) { const n = Object.assign({}, g, { ev: [], ice: g.ice.map(z => 
 function mirror(g) { const n = copy(g), o = i => i < 0 ? i : 1 - i, f = e => { e.x = W - e.x; e.vx = -e.vx; if (e.px !== undefined) e.px = W - e.px; }; n.p.reverse(); for (const p of n.p) { f(p); p.i = 1 - p.i; p.face = -p.face; p.dashDir = -p.dashDir; } for (const b of n.balls) { f(b); b.live = o(b.live); b.held = o(b.held); b.by = o(b.by); b.spin = -b.spin; } for (const z of n.ice) z.x = W - z.x; n.over = o(n.over); return n; }
 const pack = g => { const n = copy(g); for (const p of n.p) p.hold = p.hold ? n.balls.indexOf(p.hold) : -1; for (const b of n.balls) b.def = b.def.id; return n; };
 const unpack = (o, byId) => { const n = JSON.parse(JSON.stringify(o)); for (const b of n.balls) b.def = byId(b.def); for (const p of n.p) p.hold = p.hold >= 0 ? n.balls[p.hold] : null; return n; };
-function path(g, p, aim, spin = 0) { const b = p.hold; if (!b) return []; const c = Object.assign({}, b, { sim: true }), sp = pace(b, spin); let a = aim; if (a) { const m = Math.hypot(a.x, a.y) || 1; a = { x: p.face * Math.max(a.x * p.face / m * sp, sp * .25), y: a.y / m * sp }; } else a = autoAim(g, p, b, spin); arm(g, p, c, a, spin); const out = []; for (let i = 0; i < (spin ? 44 : 26) && c.live >= 0; i++) { fly(g, c); if (i % 3 === 2) out.push([c.x, c.y]); } return out; }
-const api = { path, copy, mirror, pack, unpack, W, MID, T, HAND, TALL, create, step, brain, think, has, hidden, flight, autoAim };
+function path(g, p, aim, spin = 0) { const b = p.hold; if (!b) return []; const c = Object.assign({}, b, { sim: true }), sp = pace(b, spin); let a = aim; if (a) { const m = hypot(a.x, a.y) || 1; a = { x: p.face * Math.max(a.x * p.face / m * sp, sp * .25), y: a.y / m * sp }; } else a = autoAim(g, p, b, spin); arm(g, p, c, a, spin); const out = []; for (let i = 0; i < (spin ? 44 : 26) && c.live >= 0; i++) { fly(g, c); if (i % 3 === 2) out.push([c.x, c.y]); } return out; }
+const api = { sin, cos, atan2, path, copy, mirror, pack, unpack, W, MID, T, HAND, TALL, create, step, brain, think, has, hidden, flight, autoAim };
 if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);
