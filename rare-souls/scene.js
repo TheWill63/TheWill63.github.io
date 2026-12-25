@@ -77,21 +77,24 @@ const Scene=(()=>{
     if(chip){const f=`600 ${W<600?24:32}px VALVEOracle,"Goudy Bookletter 1911",serif`;g.font=f;g.textAlign='center';g.textBaseline='middle';const w=g.measureText(chip).width+44,y=H*.86;g.shadowColor='#70f8c1';g.shadowBlur=30;g.fillStyle='#ffefd7';g.fillRect(W/2-w/2,y-28,w,56);g.shadowBlur=0;g.fillStyle='#0b1f15';g.fillText(chip,W/2,y+2)}
   }
   const dots=[...Array(26)].map(()=>({x:Math.random(),y:Math.random(),r:1.5+Math.random()*3,v:.2+Math.random()*.5,p:Math.random()*6}));
-  let push=0,last=0;
+  let push=0,last=0,bits=[];
   function drift(now){
-    if(!document.hidden&&now-last>32){last=now;q.clearRect(0,0,W,H);q.fillStyle='#a9ffdc';for(const d of dots){d.y-=(d.v+push*14)/H*1.6*(push<0?-1:1);if(d.y<-.03){d.y=1.03;d.x=Math.random()}q.globalAlpha=.25+.25*Math.sin(now/900+d.p);q.beginPath();q.arc(d.x*W+Math.sin(now/1700+d.p)*12,d.y*H,d.r,0,7);q.fill()}}
+    if(!document.hidden&&now-last>32){last=now;q.clearRect(0,0,W,H);q.fillStyle='#a9ffdc';for(const d of dots){d.y-=(d.v+push*14)/H*1.6*(push<0?-1:1);if(d.y<-.03){d.y=1.03;d.x=Math.random()}q.globalAlpha=.25+.25*Math.sin(now/900+d.p);q.beginPath();q.arc(d.x*W+Math.sin(now/1700+d.p)*12,d.y*H,d.r,0,7);q.fill()}
+      bits=bits.filter(b=>b.a>0);for(const b of bits){b.x+=b.u;b.y+=b.v;b.v+=.35;b.u*=.985;b.a-=.014;b.t+=.2;q.globalAlpha=Math.max(0,Math.min(1,b.a));q.fillStyle=b.c;q.save();q.translate(b.x,b.y);q.rotate(b.t);q.fillRect(-b.r,-b.r/2.4,b.r*2,b.r/1.2);q.restore()}}
     requestAnimationFrame(drift);
   }
   function size(){const k=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;for(const[c,x]of[[cv,g],[mo,q]]){c.width=W*k;c.height=H*k;x.setTransform(k,0,0,k,0,0)}paint()}
   addEventListener('resize',size);size();document.fonts?.ready.then(paint);if(!calm)requestAnimationFrame(drift);
   return{
     set(souls){cam=souls*PX;lines=chip=null;paint()},
+    // soul shards thrown out from the badge, more of them for a rarer answer
+    burst(x,y,c,n){if(calm)return;for(let i=0;i<n;i++){const a=Math.random()*6.3,s=4+Math.random()*13;bits.push({x,y,u:Math.cos(a)*s,v:Math.sin(a)*s-4,r:4+Math.random()*7,c:i%3?c:'#c9ffe6',a:1+Math.random()*.4,t:a})}},
     // climb from one total to the next past the six tier lines, then call done
-    climb(from,pay,word,tiers,done){
+    climb(from,pay,word,tiers,done,pass){
       const a=from*PX,b=(from+pay)*PX;cam=a;lines=tiers.map(t=>({...t,y:a+t.pay*PX,pass:false}));chip=word;
       if(calm){this.set(from+pay);return done()}
       const T=900+pay*1.3,t0=performance.now();let stop=false;
-      const f=now=>{if(stop)return;const t=Math.min(1,(now-t0)/T),e=1-(1-t)**3;push=(1-t)*pay/1000;cam=a+(b-a)*e;for(const l of lines)l.pass=cam>=l.y-2;paint();if(t<1)requestAnimationFrame(f);else setTimeout(()=>{if(stop)return;push=0;lines=chip=null;paint();done()},260)};
+      const f=now=>{if(stop)return;const t=Math.min(1,(now-t0)/T),e=1-(1-t)**3;push=(1-t)*pay/1000;cam=a+(b-a)*e;lines.forEach((l,i)=>{if(!l.pass&&cam>=l.y-2){l.pass=true;pass?.(i)}});paint();if(t<1)requestAnimationFrame(f);else setTimeout(()=>{if(stop)return;push=0;lines=chip=null;paint();done()},260)};
       requestAnimationFrame(f);
       return()=>{stop=true;push=0}; // lets the page cut the climb short
     }};

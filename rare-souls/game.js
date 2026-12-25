@@ -45,12 +45,13 @@ function home(){
 }
 function ask(){
   const p=promptAt(S.ans.length);
+  Sound.wake();
   if(!S.on){S.on=true;S.ends=Date.now()+(SECS+READY)*1000;write()}
   Scene.set(total());
   show(`<section class="card"><h2>${tint(p[0])}</h2><p class="dim">${esc(p[1])}</p></section>
   <form><b id="sec"></b><input id="guess" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Type ${KIND[p[2]]}" aria-label="Your answer"><button>Lock in</button></form>
   <div id="clock"><i></i></div><p id="msg" role="status"></p>`,'play');
-  const g=$('#guess'),m=$('#msg'),bar=$('#clock i');let offer=null;g.focus({preventScroll:true});
+  const g=$('#guess'),m=$('#msg'),bar=$('#clock i');let offer=null,beep=6;g.focus({preventScroll:true});
   const say=(html,shake)=>{m.innerHTML=html;if(shake){m.className='';void m.offsetWidth;m.className='shake'}else m.className=''};
   // a name we filled in counts once it is confirmed, or if time runs out while it stands in the box
   g.oninput=()=>{if(offer&&g.value!==offer.name){offer=null;say('')}};
@@ -58,10 +59,11 @@ function ask(){
     if(offer&&g.value===offer.name)return lock(offer.id);
     const typed=g.value,r=check(typed,p);
     if(r.ok)return lock(r.id);
-    if(r.fix!=null){offer={id:r.fix,name:NAMES[r.fix][0]};g.value=offer.name;say(`<span>\u201c${esc(typed.trim())}\u201d filled in as <b>${esc(offer.name)}</b></span><small>Press Lock in again to confirm, or keep typing.</small>`);return}
-    say(esc(r.msg),!!r.msg);g.select()};
+    if(r.fix!=null){offer={id:r.fix,name:NAMES[r.fix][0]};g.value=offer.name;Sound.fix();say(`<span>\u201c${esc(typed.trim())}\u201d filled in as <b>${esc(offer.name)}</b></span><small>Press Lock in again to confirm, or keep typing.</small>`);return}
+    if(r.msg)Sound.wrong();say(esc(r.msg),!!r.msg);g.select()};
   const step=()=>{const left=S.ends-Date.now(),wait=left>SECS*1000;
     bar.style.transform=`scaleX(${Math.min(1,Math.max(0,left)/SECS/1000)})`;$('#sec').textContent=Math.min(SECS,Math.max(0,Math.ceil(left/1000)));
+    const n=Math.ceil(left/1000);if(n<beep&&n>0&&n<6){beep=n;Sound.tick(n<3)}
     document.body.classList.toggle('low',left<6000);document.body.classList.toggle('wait',wait);
     if(wait&&!m.textContent)m.innerHTML=`<i class="soon">The clock starts in ${Math.ceil(left/1000)-SECS}</i>`;else if(m.querySelector('.soon'))m.innerHTML=wait?`<i class="soon">The clock starts in ${Math.ceil(left/1000)-SECS}</i>`:'';
     if(left<=0){if(offer&&g.value===offer.name)return lock(offer.id);const r=check(g.value,p);lock(r.ok?r.id:r.sure?r.fix:-1)}};
@@ -71,13 +73,14 @@ function lock(id){
   if(!S.on)return;
   const p=promptAt(S.ans.length),from=total(),pay=id<0?0:points(id,p);
   S.ans.push([id,pay]);S.on=false;write();
-  if(!pay)return reveal();
+  if(!pay)return reveal(true);
+  Sound.lock();
   show('','climb');hud(from);
   const t0=performance.now(),count=setInterval(()=>{$('#souls').textContent=fmt(Math.round(from+pay*(1-(1-Math.min(1,(performance.now()-t0)/(900+pay*1.3)))**3)))},40);
-  const stop=Scene.climb(from,pay,NAMES[id][0],TIERS,()=>{clearInterval(count);stopClimb=null;reveal()});
+  const stop=Scene.climb(from,pay,NAMES[id][0],TIERS,()=>{clearInterval(count);stopClimb=null;reveal(true)},i=>Sound.pass(i));
   if(stop)stopClimb=()=>{clearInterval(count);stop()};
 }
-function reveal(){
+function reveal(fresh){
   const i=S.ans.length-1,p=promptAt(i),[id,pay]=S.ans[i],v=p[3],t=tierAt(i),last=S.ans.length===N;
   Scene.set(total());
   const place=id<0?0:v.filter(x=>NAMES[x][3]>NAMES[id][3]).length+1;
@@ -85,6 +88,7 @@ function reveal(){
     <p class="pay" style="color:${t.c}">+${fmt(pay)} <small>souls</small></p><p class="dim">${t.line}</p><p class="dim small">Number ${place} of ${v.length} in popularity${NAMES[id][1]==='hero'?'':'. '+esc(NAMES[id][2])}</p>`
     :`<p class="tier" style="color:#ff7a5c">Unsecured</p><p class="said">No answer</p><p class="pay" style="color:#b9b6a0">+0 <small>souls</small></p><p class="dim">The clock beat you to it.</p>`}
   <button class="big" id="next">${last?'See your rank':'Keep climbing'}</button></section>`,'reveal');
+  if(fresh){if(!t)Sound.late();else{const k=TIERS.indexOf(t),b=$('.out .badge').getBoundingClientRect();Sound.tier(k);if(k!==1)Scene.burst(b.x+b.width/2,b.y+b.height/2,t.c,[8,0,22,45,90,180][k]);if(k>3)document.body.classList.add('huge')}}
   const n=$('#next');n.onclick=last?end:ask;setTimeout(()=>n.isConnected&&n.focus({preventScroll:true}),350);
 }
 function shareText(){
@@ -92,7 +96,7 @@ function shareText(){
   return`Rare Souls ${dayName().toLowerCase()}\n${S.ans.map((_,i)=>tierAt(i)?.e||'\u2B1B').join('')}\n${fmt(t)} / 7,000 souls, ${rankOf(t)[1]}`;
 }
 function end(){
-  const t=total(),[,r,c]=rankOf(t);Scene.set(t);
+  const t=total(),[,r,c]=rankOf(t);Scene.set(t);if(document.body.classList.contains('reveal'))Sound.end();
   if(!S.practice)try{const d=new Date();localStorage.setItem('daily-done-rare-souls',`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`)}catch{}
   show(`<section class="card end"><p class="dim">${S.practice?'Practice climb':'Day '+S.day}</p><p class="score">${fmt(t)}<small> of 7,000 souls</small></p><p class="rank" style="color:${c}">${r}</p>
   <div class="row"><button class="big" id="copy">Copy result</button><button class="big alt" id="prac">Endless climb</button>${S.practice?'<button class="big alt" id="back">Back to today</button>':''}</div><p class="dim" id="wait"></p></section>
@@ -115,6 +119,7 @@ function load(){
   route();
 }
 function route(){if(S.ans.length>=N)end();else if(S.on)ask();else home()}
+const mute=$('#mute'),muted=()=>{mute.textContent=Sound.on?'Sound on':'Sound off';mute.setAttribute('aria-pressed',Sound.on)};mute.onclick=()=>{Sound.toggle();muted()};muted();
 const info=$('#info');$('#how').onclick=()=>{info.showModal();info.scrollTop=0};$('#shut').onclick=()=>info.close();
 $('#tiers').innerHTML=TIERS.map(t=>`<li>${badge(t)}<b style="color:${t.c}">${t.n}</b><span>${fmt(t.pay)}</span></li>`).join('');
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({S,typed:$('#guess')?.value||''}));
