@@ -89,12 +89,12 @@ const Scene=(()=>{
     set(souls){cam=souls*PX;lines=chip=null;paint()},
     // soul shards thrown out from the badge, more of them for a rarer answer
     burst(x,y,c,n){if(calm)return;for(let i=0;i<n;i++){const a=Math.random()*6.3,s=4+Math.random()*13;bits.push({x,y,u:Math.cos(a)*s,v:Math.sin(a)*s-4,r:4+Math.random()*7,c:i%3?c:'#c9ffe6',a:1+Math.random()*.4,t:a})}},
-    // climb from one total to the next past the six tier lines, then call done
+    // climb from one total to the next past the tier lines, then call done
     climb(from,pay,word,tiers,done,pass){
       const a=from*PX,b=(from+pay)*PX;cam=a;lines=tiers.map(t=>({...t,y:a+t.pay*PX,pass:false}));chip=word;
       if(calm){this.set(from+pay);return done()}
-      const T=900+pay*1.3,t0=performance.now();let stop=false;
-      const f=now=>{if(stop)return;const t=Math.min(1,(now-t0)/T),e=1-(1-t)**3;push=(1-t)*pay/1000;cam=a+(b-a)*e;lines.forEach((l,i)=>{if(!l.pass&&cam>=l.y-2){l.pass=true;pass?.(i)}});paint();if(t<1)requestAnimationFrame(f);else setTimeout(()=>{if(stop)return;push=0;lines=chip=null;paint();done()},260)};
+      const T=450+pay*.75,t0=performance.now();let stop=false;
+      const f=now=>{if(stop)return;const t=Math.min(1,(now-t0)/T),e=1-(1-t)**3;push=(1-t)*pay/1000;cam=a+(b-a)*e;lines.forEach((l,i)=>{if(!l.pass&&cam>=l.y-2){l.pass=true;pass?.(i)}});paint();if(t<1)requestAnimationFrame(f);else setTimeout(()=>{if(stop)return;push=0;lines=chip=null;paint();done()},120)};
       requestAnimationFrame(f);
       return()=>{stop=true;push=0}; // lets the page cut the climb short
     }};

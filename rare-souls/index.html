@@ -43,19 +43,24 @@ form{display:flex;gap:10px;align-items:center}
 form button{height:58px;padding:0 24px;border:0;background:var(--green);color:#07130c;font-weight:700;font-size:19px;white-space:nowrap}
 #clock{height:8px;background:#0a1710;margin:10px 0 12px;overflow:hidden}#clock i{display:block;height:100%;background:var(--green);transform-origin:0 0}
 .low #clock i{background:var(--red)}.low #sec{border-color:var(--red);color:var(--red)}.wait #sec{opacity:.5}
-#msg{min-height:30px;width:fit-content;margin:0 auto;padding:10px 18px;text-align:center;color:var(--gold);background:#0a1710f2;font-size:19px}#msg:empty{visibility:hidden}
+#msg{min-height:30px;width:fit-content;margin:0 auto;padding:10px 18px;text-align:center;color:var(--gold);background:#0a1710f2;font-size:19px}#msg:empty{display:none}
 #msg b{color:var(--soul)}#msg small{display:block;color:var(--ink);font-size:16px}#msg i{font-style:normal;color:var(--ink)}
 #msg.shake{animation:sh .3s}@keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .badge{width:26px;height:26px;flex:none}.badge .k{fill:#0a1710}
-.out{text-align:center;padding:26px 12px 30px;margin-top:clamp(0px,3vh,40px);background:radial-gradient(closest-side,#07120cf0 45%,#07120c00)}.out p{text-shadow:0 1px 10px #07120c,0 0 3px #07120c}
-.out .badge{width:clamp(96px,17vh,150px);height:auto;filter:drop-shadow(0 0 26px #70f8c155)}
+.out{text-align:center;padding:14px 12px 16px;margin-top:clamp(0px,3vh,40px);background:radial-gradient(closest-side,#07120cf0 45%,#07120c00)}.out p{text-shadow:0 1px 10px #07120c,0 0 3px #07120c}
+.out .badge{width:clamp(72px,12vh,120px);height:auto;filter:drop-shadow(0 0 26px #70f8c155)}
 .pop{animation:pop .45s cubic-bezier(.2,1.6,.4,1)}@keyframes pop{from{transform:scale(.3);opacity:0}}
 .tier{font:600 clamp(54px,13vw,92px)/1 var(--oracle);margin:4px 0 8px}
 .said{font:600 28px/1.15 var(--oracle);margin:0 0 6px}
 .pay{font:600 42px/1 var(--num);margin:8px 0 12px}.pay small,.score small{font:500 20px var(--body);color:var(--ink)}
 .end{text-align:center}.score{font:600 clamp(58px,14vw,92px)/1 var(--num);color:var(--soul);margin:0}.rank{font:600 40px/1.1 var(--oracle);margin:4px 0 8px}
-.ladder{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:26px 0 0;padding:14px 8px;background:#0a1710e6}
-.ladder div{display:grid;justify-items:center;gap:3px;font-size:16px;line-height:1.1}.ladder .badge{width:38px;height:38px}
+.ladder{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:26px 0 0;padding:14px 8px;background:#0a1710e6}
+.ladder div{display:grid;justify-items:center;gap:3px;font-size:16px;line-height:1.1}.ladder .badge{width:38px;height:38px}.ladder small{font-size:14px;color:#c9c6b0;text-align:center}
+#held{display:flex;align-items:center;gap:16px;margin:12px 0;padding:12px 14px;background:#0a1710f2}#held:empty{display:none}#held .big{margin:0;flex:none;min-height:54px;padding:8px 24px;background:var(--gold)}#held .big:hover,#held .big:focus-visible{background:#fff6b8}#held p{margin:0;font-size:17px;line-height:1.3;text-shadow:0 1px 8px #07120c,0 0 3px #07120c}
+#rungs{margin-top:12px;background:#0a1710f2;border:2px solid var(--mid);padding:6px 0}#rungs div{display:grid;grid-template-columns:30px auto auto 1fr auto;align-items:center;gap:0 10px;padding:7px 16px;border-left:6px solid transparent}
+#rungs b{color:var(--c);font-weight:600;font-size:20px}#rungs small{font-size:16px;color:#c9c6b0}#rungs span{grid-column:5}#rungs em{grid-column:4;font-style:normal;font-size:20px;text-align:right;overflow-wrap:anywhere}#rungs span{min-width:54px;text-align:right}
+#rungs .past{opacity:.38}#rungs .on{background:var(--c);border-color:var(--ink)}#rungs .on *{color:#07130c}#rungs .on .badge{fill:#07130c!important}#rungs .on .badge .k{fill:var(--c)}#rungs .new{animation:land .4s cubic-bezier(.2,1.5,.4,1)}@keyframes land{from{transform:translateY(-46px) scale(1.06)}}
+h3{font:600 24px/1.2 var(--oracle);margin:0 0 8px}.also .fits{padding:8px 0}.also i{color:#c9c6b0;font-style:normal}
 .log{position:relative;height:230px;margin:26px 0 30px}
 .log u{position:absolute;left:0;right:0;border-bottom:1px solid #2b4a38;text-decoration:none;font-size:15px;line-height:1;color:#c9c6b0}.log u span{position:absolute;bottom:3px}
 .log div{position:absolute;bottom:0;width:3px}.log .badge{position:absolute;top:-15px;left:-12px;width:27px;height:27px;background:#0a1710;border-radius:50%}
@@ -65,7 +70,7 @@ summary{display:grid;grid-template-columns:1fr auto;gap:2px 14px;padding:12px 14
 summary span,summary b{grid-column:1}summary span:first-child{color:#c9c6b0;font-size:16px}summary b{font-weight:600;font-size:20px}
 summary em{font:600 27px/1 var(--num);color:#c9c6b0;grid-column:2;grid-row:1/3;align-self:center}
 .fits{display:flex;gap:10px;margin:0;padding:9px 14px;border-top:1px solid #1f3a2a;font-size:17px}mark{background:var(--ink);color:#0a1710;padding:0 5px}
-#tiers{list-style:none;margin:0 0 14px;padding:0}#tiers li{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid #1f3a2a}#tiers span{margin-left:auto}
+#tiers{list-style:none;margin:0 0 14px;padding:0}#tiers li{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid #1f3a2a}#tiers span{margin-left:auto}#tiers small{font-size:16px;color:#c9c6b0}
 dialog{background:#122419;color:var(--ink);border:2px solid var(--mid);max-width:560px;width:calc(100% - 32px);padding:24px;max-height:86vh;overflow:auto}
 dialog::backdrop{background:#050906d9}
 footer{padding:0 16px 20px;text-align:center;color:#c9c6b0;font-size:14px;text-shadow:0 1px 6px #07120c}
@@ -76,7 +81,7 @@ footer{padding:0 16px 20px;text-align:center;color:#c9c6b0;font-size:14px;text-s
 .huge::after{content:'';position:fixed;inset:0;pointer-events:none;background:#eafff4;animation:flash .7s ease-out forwards}@keyframes flash{from{opacity:.75}to{opacity:0}}
 .huge .out .badge{animation:pop .45s cubic-bezier(.2,1.6,.4,1),hover 2.2s .45s ease-in-out infinite}@keyframes hover{50%{transform:translateY(-10px)}}
 @media(max-width:560px){#menu{flex-direction:column;gap:0}#menu .link{min-height:24px;padding:3px 0;text-align:right}.home #menu .link{padding:5px 10px}header{gap:8px;padding:8px 12px}#pot{font-size:22px;gap:4px}#pot svg{height:42px}#pips{gap:3px}#pips i{width:14px;height:10px}#count{font-size:14px}.link{font-size:16px}
-.card{padding:16px}.play .card{margin-top:4px}#sec{width:48px;height:48px;font-size:21px}form{gap:7px}form button{padding:0 13px;font-size:16px}#guess{padding:0 11px;font-size:19px}.ladder{grid-template-columns:repeat(3,1fr);gap:12px 6px}}
+.card{padding:16px}.play .card{margin-top:4px}#sec{width:48px;height:48px;font-size:21px}form{gap:7px}form button{padding:0 13px;font-size:16px}#guess{padding:0 11px;font-size:19px}.ladder{gap:4px;padding:12px 4px}.ladder div{font-size:14px}.ladder small{font-size:12.5px}.ladder .badge{width:32px;height:32px}#held{display:block;padding:10px}#held:empty{display:none}#held .big{width:100%;min-height:50px}#held p{font-size:15px;margin-top:7px;text-align:center}#rungs div{padding:6px 10px;gap:0 8px}#rungs b,#rungs em{font-size:18px}#rungs span{min-width:44px}#rungs small{font-size:14px}#rungs .on small{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}.huge::after{display:none}}
 </style>
 </head>
@@ -95,17 +100,18 @@ footer{padding:0 16px 20px;text-align:center;color:#c9c6b0;font-size:14px;text-s
 </div>
 <dialog id="info">
 <h2>How to play</h2>
-<p>You get 7 prompts a day and 25 seconds for each. Type one Deadlock name that fits. The rarer the answer, the higher you climb. 7,000 souls takes you all the way to the Patron.</p>
+<p>You get 7 prompts a day and 30 seconds for each. Type a name from Deadlock that fits. The fewer players pick it, the more souls it's worth.</p>
+<p><b>Secure or risk it.</b> Your first answer is safe in your hand. Secure it, or use the time you have left to name something rarer. If the new one lands in a higher tier, you move up. If it doesn't, you're denied and keep only half. When the clock runs out, whatever you hold is secured.</p>
 <ul id="tiers"></ul>
-<p><b>Close is fine.</b> If your spelling is off or you only typed part of a name, the game fills in the real one and you press Lock in again to confirm. Wrong guesses only cost time.</p>
-<p><b>How rare is decided.</b> Items are ranked by how often players bought them and heroes by how often they were played, in real matches from December 11 to 18, 2026. Abilities and guns use their hero's play rate. The least picked answer is always the Patron.</p>
+<p><b>Close is fine.</b> If your spelling is off or you only typed part of a name, the game fills in the real one and you press Enter again to confirm. A name that doesn't fit the prompt only costs time.</p>
+<p><b>How rare is decided.</b> Items are ranked by how often players bought them and heroes by how often they were played, in real matches from December 11 to 18, 2026. Abilities use their hero's play rate. The least picked answer is always the Patron. Story prompts, like who belongs in jail, follow the hero stories in the game.</p>
 <p><b>What counts.</b> Costs, tabs, stats, health, stamina and cooldowns come from the game's own files. If an answer is arguable, it counts. Only normal shop items count, so Street Brawl and holiday Broker items don't.</p>
 <button class="big" id="shut">Got it</button>
 </dialog>
-<script src="data.js?v=2477c8e2"></script>
-<script src="match.js?v=5045e0ab"></script>
-<script src="scene.js?v=815f6061"></script>
-<script src="sound.js?v=b0383ec1"></script>
-<script src="game.js?v=d599d3a2"></script>
+<script src="data.js?v=cafb3b3a"></script>
+<script src="match.js?v=15d63a0b"></script>
+<script src="scene.js?v=a05063b8"></script>
+<script src="sound.js?v=4bdcc491"></script>
+<script src="game.js?v=8662190d"></script>
 <script src="../bar.js?v=735cc8b6"></script></body>
 </html>

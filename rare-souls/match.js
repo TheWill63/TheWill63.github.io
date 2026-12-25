@@ -60,19 +60,18 @@ function check(text,prompt){
   if(near.length&&best*4<=k.length)return{ok:false,msg:why((like(near)[0]??near[0]),kind)};
   return{ok:false,msg:`\u201c${text.trim()}\u201d isn\u2019t a name in Deadlock. Try again.`};
 }
-// The six tiers, from what everyone names to the rarest answer. Pay follows Krillion's 10, 15, 30, 60, 85, 100.
+// The five tiers, from what everyone names to the rarest answer. r says it in plain words.
 const TIERS=[
-  {n:'Trooper',pay:100,c:'#d8bd8d',e:'\u{1FA96}',line:'The first name everybody thinks of.'},
-  {n:'Denied',pay:150,c:'#ff7a5c',e:'\u{1F6AB}',line:'You thought that was clever. So did everybody else.'},
-  {n:'Guardian',pay:300,c:'#5fe69e',e:'\u{1F5FF}',line:'A solid pick. Nothing fancy.'},
-  {n:'Walker',pay:600,c:'#74c7f2',e:'\u{1F9BF}',line:'Most players would walk right past this one.'},
-  {n:'Mid Boss',pay:850,c:'#cf96ff',e:'\u{1F479}',line:'You left the lane for that. Worth it.'},
-  {n:'Patron',pay:1000,c:'#ffe08a',e:'\u{1F441}\uFE0F',line:'One in a Patron. The rarest answer there is.'}];
+  {n:'Trooper',r:'Common',pay:100,c:'#d8bd8d',e:'\u{1FA96}',line:'The first name everybody thinks of.'},
+  {n:'Guardian',r:'Uncommon',pay:300,c:'#5fe69e',e:'\u{1F5FF}',line:'A solid pick. Nothing fancy.'},
+  {n:'Walker',r:'Rare',pay:600,c:'#74c7f2',e:'\u{1F9BF}',line:'Most players would walk right past this one.'},
+  {n:'Mid Boss',r:'Super rare',pay:850,c:'#cf96ff',e:'\u{1F479}',line:'You left the lane for that. Worth it.'},
+  {n:'Patron',r:'Rarest',pay:1000,c:'#ffe08a',e:'\u{1F441}\uFE0F',line:'You can\u2019t go rarer than this.'}];
 // Place = share of the other answers that are picked more. The least picked answer is always the Patron.
 function tier(id,prompt){
   const v=prompt[3],pop=NAMES[id][3],more=v.filter(i=>NAMES[i][3]>pop).length,less=v.some(i=>NAMES[i][3]<pop);
-  if(!less)return 5;
-  const p=more/(v.length-1);return p<.2?0:p<.4?1:p<.6?2:p<.8?3:4;
+  if(!less)return 4;
+  const p=more/(v.length-1);return p<.25?0:p<.5?1:p<.75?2:3;
 }
 const points=(id,prompt)=>TIERS[tier(id,prompt)].pay;
 if(typeof module!=='undefined')module.exports={check,points,key,tier,TIERS};
