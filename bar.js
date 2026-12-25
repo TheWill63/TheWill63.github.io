@@ -8,7 +8,7 @@
   const font = document.createElement('link'); font.rel = 'stylesheet'; font.href = 'https://fonts.googleapis.com/css2?family=Rokkitt:wght@700&display=swap';
   document.head.append(font, css);
   const bar = document.createElement('nav'); bar.id = 'dgbar';
-  bar.innerHTML = '<a href="../">← Daily Delights</a>';
+  bar.innerHTML = '<a href="../">← Try Again Tomorrow</a>';
   document.body.prepend(bar);
   // Results that carry no link get this game's address, so a friend can tap through.
   const cb = navigator.clipboard;
