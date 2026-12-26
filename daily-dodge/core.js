@@ -22,7 +22,7 @@ function flight(def, mix) { // how a ball leaves the hand
 function ball(def, x, id) { const f = flight(def); return { id, def, x, y: -f.r, vx: 0, vy: 0, r: f.r, r0: f.r, g: f.g, live: -1, by: -1, t: 0, spin: 0, held: -1, n: 0, dodged: false }; }
 function fighter(i, hp) { return { i, x: i ? 260 : 60, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, hp, max: hp, hold: null, dash: 0, dashDir: 1, dashCd: 0, grab: 0, rec: 0, inv: 0, hurt: 0, wind: 0, aim: null, thrown: 0, clock: 0, run: 0, taken: 0, buf: 0, coy: 0, dbuf: 0, gbuf: 0, got: -99, spin: 0, dizzy: 0, pend: null, pendT: 0, kit: null, at: 0, swapCd: 0, sbuf: 0 }; }
 function create(o) {
-  const g = { t: 0, stop: 0, p: [fighter(0, o.hp0 || T.hearts), fighter(1, o.hp1 || T.hearts)], balls: [ball(o.ballA, 100, 1), ball(o.ballB, 220, 2)], ice: [], ev: [], over: -1, overT: 0, uid: 2, seed: (o.rand ? o.rand() * 1e9 : o.seed || 1) >>> 0, moon: 0, wind0: o.wind0 || 5, wind1: o.wind1 || 26, late: o.late || 0, wait: null };
+  const g = { t: 0, stop: 0, p: [fighter(0, o.hp0 || T.hearts), fighter(1, o.hp1 || T.hearts)], balls: [Object.assign(ball(o.ballA, 100, 1), { home: 0 }), Object.assign(ball(o.ballB, 220, 2), { home: 1 })], ice: [], ev: [], over: -1, overT: 0, uid: 2, seed: (o.rand ? o.rand() * 1e9 : o.seed || 1) >>> 0, moon: 0, wind0: o.wind0 || 5, wind1: o.wind1 || 26, late: o.late || 0, wait: null };
   g.p[0].kit = o.kit0 || null; g.p[1].kit = o.kit1 || null; return g;
 }
 const rnd = g => { g.seed = (g.seed + 0x6D2B79F5) >>> 0; let t = g.seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -105,8 +105,8 @@ function hurt(g, p, dir, b) {
 function take(g, p, b) { b.held = p.i; b.live = -1; b.r = b.r0; b.chick = b.pull = 0; if (has(b, 'potato') && !b.pot) { b.pot = 280; } b.wall = false; b.fuse = b.stopped = 0; b.vx = b.vy = 0; p.hold = b; p.clock = T.clock; p.got = g.t; b.rest = 0; p.gbuf = 0; if (has(b, 'palette')) { const l = PAINT.filter(t => t !== b.mix); b.mix = l[Math.floor(rnd(g) * l.length)]; } }
 
 // In endless and against a friend each player brings up to three balls (kit) and can turn the one they're holding into the next.
-const upNext = p => !p.kit || p.kit.length < 2 ? -1 : p.hold && p.hold.def.id !== p.kit[p.at].id ? p.at : (p.at + 1) % p.kit.length;
-function swap(g, p) { const b = p.hold, n = upNext(p); if (n < 0) return; const from = b.def.id; p.at = n; p.sbuf = 0; p.swapCd = 12; b.def = p.kit[n]; b.mix = undefined; b.pot = 0; if (has(b, 'palette')) b.mix = PAINT[Math.floor(rnd(g) * PAINT.length)]; const f = flight(b.def, b.mix); b.r = b.r0 = f.r; b.g = f.g; ev(g, 'swap', { i: p.i, x: p.x + p.face * 19, y: p.y - 15, from, to: b.def.id }); }
+const upNext = p => !p.kit || p.kit.length < 2 ? -1 : (p.at + 1) % p.kit.length, canSwap = p => !!p.hold && p.hold.home === p.i && upNext(p) >= 0; // only your own ball changes, never one your rival brought
+function swap(g, p) { const b = p.hold, n = upNext(p); if (!canSwap(p)) return; const from = b.def.id; p.at = n; p.sbuf = 0; p.swapCd = 12; b.def = p.kit[n]; b.mix = undefined; b.pot = 0; if (has(b, 'palette')) b.mix = PAINT[Math.floor(rnd(g) * PAINT.length)]; const f = flight(b.def, b.mix); b.r = b.r0 = f.r; b.g = f.g; ev(g, 'swap', { i: p.i, x: p.x + p.face * 19, y: p.y - 15, from, to: b.def.id }); }
 function press(p, k) { if (k.swapP) p.sbuf = 9; if (k.jumpP) p.buf = 7; if (k.dashP) p.dbuf = 9; if (k.grabP) p.gbuf = 7; if (k.thr && p.hold && !p.wind) { p.pend = k.thr; p.pendT = 16; } } // presses are remembered for a moment, so one made during a hit or a roll still counts
 function stepFighter(g, p, k) {
   const ground = p.y >= 0, lo = p.i ? MID + 9 : 10, hi = p.i ? W - 10 : MID - 9;
@@ -214,10 +214,10 @@ function plan(g, i, m) {
 }
 function copy(g) { const n = Object.assign({}, g, { ev: [], ice: g.ice.map(z => Object.assign({}, z)) }); n.balls = g.balls.map(b => Object.assign({}, b)); n.p = g.p.map(p => Object.assign({}, p, { hold: p.hold ? n.balls[g.balls.indexOf(p.hold)] : null })); return n; }
 // The same match seen from the other side, so the player on the right also plays from the left.
-function mirror(g) { const n = copy(g), o = i => i < 0 ? i : 1 - i, f = e => { e.x = W - e.x; e.vx = -e.vx; if (e.px !== undefined) e.px = W - e.px; }; n.p.reverse(); for (const p of n.p) { f(p); p.i = 1 - p.i; p.face = -p.face; p.dashDir = -p.dashDir; } for (const b of n.balls) { f(b); b.live = o(b.live); b.held = o(b.held); b.by = o(b.by); b.spin = -b.spin; } for (const z of n.ice) z.x = W - z.x; n.over = o(n.over); return n; }
+function mirror(g) { const n = copy(g), o = i => i < 0 ? i : 1 - i, f = e => { e.x = W - e.x; e.vx = -e.vx; if (e.px !== undefined) e.px = W - e.px; }; n.p.reverse(); for (const p of n.p) { f(p); p.i = 1 - p.i; p.face = -p.face; p.dashDir = -p.dashDir; } for (const b of n.balls) { f(b); b.live = o(b.live); b.held = o(b.held); b.home = 1 - b.home; b.by = o(b.by); b.spin = -b.spin; } for (const z of n.ice) z.x = W - z.x; n.over = o(n.over); return n; }
 const pack = g => { const n = copy(g); for (const p of n.p) { p.hold = p.hold ? n.balls.indexOf(p.hold) : -1; if (p.kit) p.kit = p.kit.map(d => d.id); } for (const b of n.balls) b.def = b.def.id; return n; };
 const unpack = (o, byId) => { const n = JSON.parse(JSON.stringify(o)); for (const b of n.balls) b.def = byId(b.def); for (const p of n.p) { p.hold = p.hold >= 0 ? n.balls[p.hold] : null; if (p.kit) p.kit = p.kit.map(byId); } return n; };
 function path(g, p, aim, spin = 0) { const b = p.hold; if (!b) return []; const c = Object.assign({}, b, { sim: true }), sp = pace(b, spin); let a = aim; if (a) { const m = hypot(a.x, a.y) || 1; a = { x: p.face * Math.max(a.x * p.face / m * sp, sp * .25), y: a.y / m * sp }; } else a = autoAim(g, p, b, spin); arm(g, p, c, a, spin); const out = []; for (let i = 0; i < (spin ? 44 : 26) && c.live >= 0; i++) { fly(g, c); if (i % 3 === 2) out.push([c.x, c.y]); } return out; }
-const api = { sin, cos, atan2, path, copy, mirror, pack, unpack, W, MID, T, HAND, TALL, create, step, brain, think, has, hidden, flight, autoAim, upNext };
+const api = { sin, cos, atan2, path, copy, mirror, pack, unpack, W, MID, T, HAND, TALL, create, step, brain, think, has, hidden, flight, autoAim, upNext, canSwap };
 if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

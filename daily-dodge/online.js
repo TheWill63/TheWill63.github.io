@@ -1,6 +1,6 @@
 // Playing a friend. The two phones talk straight to each other (PeerJS finds the other phone, then steps out of the way).
 {
-const { $, C, B, S } = Game, VERSION = 6, PRE = 'dailydodge-v1-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ', HOME = 'https://thewill63.github.io/daily-dodge/';
+const { $, C, B, S } = Game, VERSION = 7, PRE = 'dailydodge-v1-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ', HOME = 'https://thewill63.github.io/daily-dodge/';
 const canPlay = /github\.io$|^localhost$/.test(location.hostname) || !!window.PEER_OPTS; // claude.ai doesn't let a page talk to another phone
 let friend = { hat: '', col: 'blue' }; const meet = l => { friend = { hat: l && HATS.some(h => h.id === l.hat) ? l.hat : '', col: l && COLORS.some(c => c.id === l.col) ? l.col : 'blue' }; };
 let fast = null, ping = 0, way = '';
