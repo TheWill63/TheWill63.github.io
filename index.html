@@ -6,7 +6,7 @@
 <link rel="icon" href="https://thewill63.github.io/icon.svg">
 
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rokkitt:wght@500;700;800&family=Jersey+10&family=Pixelify+Sans:wght@700&family=Jacquard+12&family=Asap+Condensed:wght@800&family=Goudy+Bookletter+1911&family=Barlow+Condensed:wght@700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rokkitt:wght@500;700;800&family=Jersey+10&family=Pixelify+Sans:wght@700&family=Jacquard+12&family=Asap+Condensed:wght@800&family=Barlow+Condensed:wght@700&display=swap">
 <style>
 :root{color-scheme:dark;--green:#1f5130;--deep:#14371f;--white:#fffdf4;--sun:#ffd54a}
 *{box-sizing:border-box;min-width:0}
@@ -31,17 +31,16 @@ footer{background:var(--deep);padding:22px 0 28px;font-size:17px}footer p{margin
 </style></head><body>
 <header class="w"><h1>Try Again Tomorrow</h1><p><b id="date"></b><span id="next">New rounds at midnight</span></p></header>
 <main class="w"><ul id="games"></ul></main>
-<footer><div class="w"><p>Free, no ads and no account. Streaks and results are saved in this browser only. Rare Souls is a fan game, not made or endorsed by Valve.</p></div></footer>
+<footer><div class="w"><p>Free, no ads and no account. Streaks and results are saved in this browser only.</p></div></footer>
 <script>
 {
-const GAMES = [{"slug": "daily-dodge", "name": "Daily Dodge", "line": "One-on-one dodgeball with a new trick ball every day."}, {"slug": "beast-of-the-day", "name": "Beast of the Day", "line": "One creature fight, no luck. Win it in the fewest moves."}, {"slug": "here-lies", "name": "Here Lies", "line": "One hard castle level a day. Fewest deaths wins."}, {"slug": "long-walk", "name": "Long Walk", "line": "See a real route on the map and guess how long it takes to walk."}, {"slug": "rare-souls", "name": "Rare Souls", "line": "Deadlock trivia where the answer nobody else picks pays most."}, {"slug": "chemle", "name": "Chemle", "line": "Find the mystery element in six guesses."}];
+const GAMES = [{"slug": "daily-dodge", "name": "Daily Dodge", "line": "One-on-one dodgeball with a new trick ball every day."}, {"slug": "beast-of-the-day", "name": "Beast of the Day", "line": "One creature fight, no luck. Win it in the fewest moves."}, {"slug": "here-lies", "name": "Here Lies", "line": "One hard castle level a day. Fewest deaths wins."}, {"slug": "long-walk", "name": "Long Walk", "line": "See a real route on the map and guess how long it takes to walk."}, {"slug": "chemle", "name": "Chemle", "line": "Find the mystery element in six guesses."}];
 // colour, text colour, title font, title size, picture position
 const LOOK = {
   'daily-dodge': ['#e23b2e', '#fffaee', '400 54px "Jersey 10",sans-serif', '54px', '50% 88%'],
   'beast-of-the-day': ['#f2b632', '#1d1a2b', '700 42px "Pixelify Sans",sans-serif', '42px', '50% 60%'],
   'here-lies': ['#2f468c', '#fff6dc', '400 46px "Jacquard 12",serif', '46px', '50% 80%'],
   'long-walk': ['#fc4c02', '#1a0b02', '800 38px "Asap Condensed",sans-serif', '38px', '50% 30%'],
-  'rare-souls': ['#0b110d', '#ffefd7', '400 38px "Goudy Bookletter 1911",Georgia,serif', '38px', '50% 50%'],
   'chemle': ['#4b0f41', '#ffffff', '700 40px "Barlow Condensed",sans-serif', '40px', '0% 0%'],
 };
 const pad = n => String(n).padStart(2, '0'), local = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
