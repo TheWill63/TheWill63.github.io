@@ -51,7 +51,14 @@ const MIXES = (() => {
   out.forEach((b, i) => { b.quest = QUESTS[(i * 7 + 3) % QUESTS.length]; });
   return out;
 })();
+// Balls Will drew himself. Each has its own picture (assets/ball_<id>.png) and one or more traits from core.js.
+// day = the day it is the daily ball. Everything planned for that day or later moves back one, so only ever use days that haven't happened yet.
+// { id: 'pizza', name: 'Pizza', col: '#e8912d', blurb: '...', tr: ['bee', 'thief'], size: 1, sp: 1, quest: ['catch', 15], day: 12 },
+const DRAWN = [
+];
+for (const b of DRAWN) { b.art = 'ball_' + b.id; b.quest = b.quest || QUESTS[DRAWN.indexOf(b) % QUESTS.length]; }
 const DAILY = [...BASE, ...MIXES];
+for (const b of [...DRAWN].sort((a, b) => a.day - b.day)) DAILY.splice(b.day - 1, 0, b);
 const START = [2026, 11, 24];
 const dayNumber = (d = new Date()) => Math.max(1, Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(...START)) / 864e5) + 1);
 const ballOfDay = n => DAILY[(n - 1) % DAILY.length];
@@ -60,6 +67,6 @@ const skillOfDay = n => [.6, .4, .45, .52, .6, .68, .76][new Date(START[0], STAR
 const byId = id => id === 'rubber' ? RED : DAILY.find(b => b.id === id);
 const questText = ([k, n]) => ({ streak: `Play ${n} days in a row`, catch: `Catch ${n} balls`, dodge: `Dodge through ${n} balls`, hit: `Land ${n} hits`, airhit: `Land ${n} hits from the air`, ko: `Beat ${n} rivals`, run: `Beat ${n} rivals in one endless run`,
   perfect: n > 1 ? `Beat ${n} rivals without getting hit` : 'Beat a rival without getting hit', lasthp: n > 1 ? `Beat ${n} rivals on your last heart` : 'Beat a rival on your last heart', fast: `Beat ${n} rivals in under 25 seconds each` })[k];
-const api = { RED, BASE, DAILY, MIXES, rng, dayNumber, ballOfDay, skillOfDay, byId, questText };
+const api = { RED, BASE, DRAWN, DAILY, MIXES, rng, dayNumber, ballOfDay, skillOfDay, byId, questText };
 if (typeof module !== 'undefined') module.exports = api; else root.Balls = api;
 })(this);

@@ -3,9 +3,9 @@ const $ = i => document.getElementById(i), B = Balls, C = Core, cv = $('c'), c =
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 // ---------- saved progress (this device only) ----------
-const KEY = 'dailydodge1', blank = () => ({ owned: {}, streak: 0, last: 0, days: {}, quest: null, equip: 'rubber', best: 0, mute: false, shift: 0, knows: false });
+const KEY = 'dailydodge1', blank = () => ({ owned: {}, streak: 0, last: 0, days: {}, quest: null, equip: 'rubber', best: 0, mute: false, shift: 0, knows: false, coins: 0, hats: {}, hat: '', cols: {}, col: 'red' });
 let S = blank(); try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
-if (S.quest && !B.byId(S.quest.id)) S.quest = null; if (!B.byId(S.equip)) S.equip = 'rubber';
+if (S.quest && !B.byId(S.quest.id)) S.quest = null; if (!B.byId(S.equip)) S.equip = 'rubber'; if (!HATS.some(h => h.id === S.hat)) S.hat = ''; if (!COLORS.some(c => c.id === S.col)) S.col = 'red';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 // Tells the games home page (same site) that today's round is finished.
 function markDone() { const d = S.days[B.dayNumber()]; if (S.shift || !d || !(d.won || d.tries.length >= TRIES)) return; const t = new Date(), z = n => String(n).padStart(2, '0'); try { localStorage.setItem('daily-done-daily-dodge', `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}`); } catch (e) {} }
@@ -22,12 +22,14 @@ async function setPic(a, blob) { // blob from the site or from the player's own 
   const u = URL.createObjectURL(blob); let im; try { im = await loadImg(u); } catch (e) { throw Error('is not a picture I can open'); }
   const n = framesOf(a, im); if (Math.abs(n - Math.round(n)) > .02 || n < .98) throw Error(`is ${im.width} by ${im.height}. It needs to be ${a.w} by ${a.h} per frame, or a multiple of that`);
   pic[a.id] = { im, n: Math.max(1, Math.round(n)), w: a.w, h: a.h }; url[a.id] = u; tints.clear();
-  if (a.id.startsWith('hero_')) pic['blue_' + a.id.slice(5)] = Object.assign({}, pic[a.id], { im: recolor(im) });
+  if (a.id.startsWith('hero_')) paint.clear();
 }
 const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
-function recolor(im) { const k = document.createElement('canvas'); k.width = im.width; k.height = im.height; const x = k.getContext('2d'); x.drawImage(im, 0, 0);
-  try { const d = x.getImageData(0, 0, k.width, k.height), p = d.data, m = SWAP.map(([a, b]) => [hex(a), hex(b)]); for (let i = 0; i < p.length; i += 4) for (const [a, b] of m) if (Math.abs(p[i] - a[0]) + Math.abs(p[i + 1] - a[1]) + Math.abs(p[i + 2] - a[2]) < 9) { p[i] = b[0]; p[i + 1] = b[1]; p[i + 2] = b[2]; break; } x.putImageData(d, 0, 0); } catch (e) {} return k; }
+function recolor(im, tones) { const k = document.createElement('canvas'); k.width = im.width; k.height = im.height; const x = k.getContext('2d'); x.drawImage(im, 0, 0);
+  try { const d = x.getImageData(0, 0, k.width, k.height), p = d.data, m = SWAP.map(([a], i) => [hex(a), hex(tones[i])]); for (let i = 0; i < p.length; i += 4) for (const [a, b] of m) if (Math.abs(p[i] - a[0]) + Math.abs(p[i + 1] - a[1]) + Math.abs(p[i + 2] - a[2]) < 9) { p[i] = b[0]; p[i + 1] = b[1]; p[i + 2] = b[2]; break; } x.putImageData(d, 0, 0); } catch (e) {} return k; }
 async function stock(a) { const ext = a.opt ? SHIPPED[a.id] : 'png'; if (!ext) { delete pic[a.id]; delete url[a.id]; delete buf[a.id]; raw.delete(a.id); return; } const r = await fetch(`assets/${a.id}.${ext}`); if (!r.ok) throw Error('missing ' + a.id); const b = await r.blob(); if (a.sound) { delete buf[a.id]; raw.set(a.id, b); } else await setPic(a, b); }
+const paint = new Map(); // the player art in each color, made the first time it's needed
+function heroPic(n, col) { const P = pic['hero_' + n]; if (!P || col === 'red') return P; const k = col + n; if (!paint.has(k)) paint.set(k, Object.assign({}, P, { im: recolor(P.im, COLORS.find(c => c.id === col).tones) })); return paint.get(k); }
 const raw = new Map(), tints = new Map(), ALL = [...ASSETS, ...SOUNDS];
 async function loadAll() {
   await Promise.all(ALL.map(a => stock(a).catch(e => console.warn(a.id, e.message))));
@@ -51,7 +53,11 @@ function music(on) { if (song) { try { song.stop(); } catch (e) {} song = null; 
 let G = null, ai0 = null, ai1 = null, mode = 'demo', info = {}, fx = [], shake = 0, paused = false, clock = 0, said = 0;
 const K = { l: false, r: false, jump: false }; let jumpP = false, dashP = false, grabP = false, thr = null, aiming = null;
 let online = null; // the online match, when there is one (online.js)
+// What each fighter wears. The daily rival is a mirror of you, so it copies your hat. Endless rivals show off hats from the shop.
+let wear = [{}, {}]; const mine2 = () => ({ hat: S.hat, col: S.col }), other = c => S.col === 'blue' ? 'red' : c || 'blue';
+function dress(m, o) { const r = B.rng(o.seed + 5), h = m === 'endless' ? r() < .7 ? HATS[Math.floor(r() * HATS.length)].id : '' : S.hat; wear = [mine2(), o.foe ? { hat: o.foe.hat, col: o.foe.col === S.col ? other() : o.foe.col } : { hat: h, col: other() }]; }
 function start(m, o) {
+  dress(m, o);
   mode = m; info = o; const r = B.rng(o.seed); G = C.create({ ballA: o.a, ballB: o.b, hp0: o.hp0, hp1: o.hp1, rand: r, wind1: Math.round(32 - 14 * o.skill) });
   ai1 = C.brain(o.skill, r); ai0 = m === 'demo' ? C.brain(.6, r) : null; if (o.hp0 && m === 'endless') G.p[0].max = 5; fx = []; paused = false; said = 0; clock = 0; aiming = thr = null; jumpP = dashP = grabP = false; K.l = K.r = K.jump = false; dark = 0;
   document.body.classList.toggle('play', m !== 'demo'); $('hud').hidden = m === 'demo'; if (m !== 'demo') { show(null); if (!song) music(true); say(o.say || 'Dodge!', 1000); } else music(false); size();
@@ -81,11 +87,11 @@ function finish() {
   if (won) { quest('ko', 1); if (!p.taken) quest('perfect', 1); if (p.hp === 1) quest('lasthp', 1); if (secs < 25) quest('fast', 1); }
   if (m === 'daily') { const d = S.days[o.day] || (S.days[o.day] = { tries: [], won: false }); d.tries.push(won ? p.hp : 0); if (won) { d.won = true; d.time = Math.round(secs); S.owned[o.a.id] = o.day; }
     if (S.last !== o.day) { S.streak = S.last === o.day - 1 ? S.streak + 1 : 1; S.last = o.day; quest('streak'); } save(); markDone(); snd(won ? 'win' : 'lose'); demo(); dailyOver(o.day); }
-  else if (m === 'endless') { if (won) { const n = o.n + 1; quest('run', n); if (n > S.best) S.best = n; save(); snd('win'); rival(n, Math.min(5, p.hp + 1), o.a); } else { snd('lose'); demo(); endlessOver(o.n, o.a); } }
+  else if (m === 'endless') { if (won) { const n = o.n + 1; quest('run', n); if (n > S.best) S.best = n; const pay = 8 + 2 * n + (p.taken ? 0 : 5); S.coins += pay; save(); snd('win'); rival(n, Math.min(5, p.hp + 1), o.a, o.coins + pay); } else { snd('lose'); demo(); endlessOver(o.n, o.a, o.coins); } }
   else { snd(won ? 'win' : 'lose'); demo(); sheet(o.a, won ? 'You win' : 'You lose', `That fight took ${Math.round(secs)} seconds.`, '', [['Again', 'go', () => test(o.a, o.skill)], ['Workshop', '', () => openWork()]]); }
 }
 const test = (b, k) => start('test', { a: b, b, seed: Date.now() % 1e6, skill: k });
-function rival(n, hp, mineBall) { const r = B.rng(Date.now() % 1e9 + n), pool = B.DAILY.slice(0, Math.max(25, today())); start('endless', { n, a: mineBall, b: pool[Math.floor(r() * pool.length)], hp0: hp, hp1: 3, skill: Math.min(.95, .22 + n * .07), seed: Math.floor(r() * 1e9), say: `Rival ${n + 1}` }); }
+function rival(n, hp, mineBall, coins = 0) { const r = B.rng(Date.now() % 1e9 + n), pool = [...new Set([...B.BASE, ...B.DRAWN, ...B.DAILY.slice(0, today())])]; start('endless', { n, coins, a: mineBall, b: pool[Math.floor(r() * pool.length)], hp0: hp, hp1: 3, skill: Math.min(.95, .22 + n * .07), seed: Math.floor(r() * 1e9), say: `Rival ${n + 1}` }); if (n) add('ui_coin', G.p[0].x, -56, { rise: 60 }); }
 
 // ---------- side quests ----------
 const goal = b => b.quest[1];
@@ -95,7 +101,7 @@ let toastT = 0; function toast(t) { $('toast').textContent = t; $('toast').hidde
 function takeQuest(b) { S.quest = { id: b.id, n: b.quest[0] === 'streak' ? S.streak : 0 }; save(); if (b.quest[0] === 'streak') { const m = mode; mode = 'demo'; quest('streak'); mode = m; } }
 
 // ---------- screens ----------
-const SHEETS = ['title', 'pre', 'over', 'paused', 'locker', 'work', 'vs']; function show(id) { for (const s of SHEETS) $(s).hidden = s !== id; if (id) $(id).scrollTop = 0; }
+const SHEETS = ['title', 'pre', 'over', 'paused', 'locker', 'work', 'vs', 'shop']; function show(id) { for (const s of SHEETS) $(s).hidden = s !== id; if (id) $(id).scrollTop = 0; }
 function ballPic(k, b, r) { const x = k.getContext('2d'); x.clearRect(0, 0, k.width, k.height); drawBall(x, b, k.width / 2, k.height / 2, r || k.width * .42 * Math.min(1, .55 + .33 * (b.size || 1)), 0); }
 function home() { if (mode !== 'demo') demo(); const n = today(), b = B.ballOfDay(n), d = S.days[n]; $('tday').textContent = `Day ${n}`; $('tname').textContent = b.name; $('tblurb').textContent = b.blurb; ballPic($('tball'), b);
   const done = d && (d.won || d.tries.length >= TRIES); $('play').textContent = done ? 'See today\'s result' : d ? `Try ${d.tries.length + 1} of ${TRIES}` : 'Fight for this ball'; $('bend').textContent = S.best ? `Endless (best ${S.best})` : 'Endless'; show('title'); }
@@ -105,14 +111,14 @@ function pre(top, b, blurb, go) { $('ptop').textContent = top; $('pname').textCo
 $('play').onclick = () => { const n = today(), b = B.ballOfDay(n), d = S.days[n]; if (d && (d.won || d.tries.length >= TRIES)) return dailyOver(n); const t = d ? d.tries.length : 0;
   pre(`Day ${n}, try ${t + 1} of ${TRIES}`, b, b.blurb, () => start('daily', { day: n, a: b, b, seed: n * 101 + t, skill: B.skillOfDay(n) })); };
 $('bend').onclick = () => { const b = B.byId(S.equip) || B.RED; pre('Endless', b, 'You bring this ball. Every rival brings a different one, and each is better than the last. You get one heart back per win. Change your ball in the locker.', () => rival(0, 5, b)); };
-$('pback').onclick = home; $('block').onclick = () => openLocker(); $('bwork').onclick = () => openWork(); for (const b of document.querySelectorAll('.back')) b.onclick = home;
+$('pback').onclick = home; $('block').onclick = () => openLocker(); $('bshop').onclick = () => openShop(); $('bwork').onclick = () => openWork(); for (const b of document.querySelectorAll('.back')) b.onclick = home;
 function sheet(b, h, t, n, btns) { ballPic($('oball'), b); $('otitle').textContent = h; $('otext').textContent = t; $('onext').textContent = n; $('obtns').replaceChildren(...btns.map(([t, k, f]) => { const e = document.createElement('button'); e.textContent = t; e.className = k; e.onclick = () => f(e); return e; })); show('over'); }
 const hearts = n => '❤️'.repeat(n) + '🖤'.repeat(5 - n), mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function dailyOver(n) { const d = S.days[n], b = B.ballOfDay(n), left = TRIES - d.tries.length, copy = ['Copy result', 'gold', e => { const t = `Daily Dodge, day ${n}: ${b.name}\n${d.won ? `Won it on try ${d.tries.length} in ${mmss(d.time)}` : 'It got away'}\n${d.tries.map(hearts).join('\n')}`; navigator.clipboard.writeText(t).then(() => { e.textContent = 'Copied'; }, () => { e.textContent = 'Couldn\'t copy'; }); }];
   if (d.won) sheet(b, `You won ${b.name}`, `Try ${d.tries.length}, ${d.tries[d.tries.length - 1]} of 5 hearts left, ${mmss(d.time)}.`, `${S.streak > 1 ? `${S.streak} days in a row. ` : ''}A new ball shows up at midnight.`, [copy, ['Use it in endless', 'go', () => { S.equip = b.id; save(); $('bend').onclick(); }], ['Home', '', home]]);
   else if (left > 0) sheet(b, 'Knocked out', `${left} ${left > 1 ? 'tries' : 'try'} left to win ${b.name}.`, '', [['Go again', 'go', () => $('play').onclick()], ['Home', '', home]]);
   else sheet(b, 'It got away', `You can still earn ${b.name} with its side quest: ${B.questText(b.quest).toLowerCase()}.`, 'A new ball shows up at midnight.', [owns(b.id) || S.quest?.id === b.id ? copy : ['Start the side quest', 'go', () => { takeQuest(b); openLocker(b.id); }], ...(owns(b.id) || S.quest?.id === b.id ? [] : [copy]), ['Home', '', home]]); }
-function endlessOver(n, b) { sheet(b, n === 1 ? '1 rival beaten' : `${n} rivals beaten`, `Your best run is ${S.best}.`, S.quest ? `Side quest: ${B.questText(B.byId(S.quest.id).quest)}. ${S.quest.n} so far.` : '', [['Run it back', 'go', () => rival(0, 5, b)], ['Locker', '', () => openLocker()], ['Home', '', home]]); }
+function endlessOver(n, b, coins = 0) { sheet(b, n === 1 ? '1 rival beaten' : `${n} rivals beaten`, `${coins ? `You earned ${coins} coins and have ${S.coins}. ` : ''}Your best run is ${S.best}.`, S.quest ? `Side quest: ${B.questText(B.byId(S.quest.id).quest)}. ${S.quest.n} so far.` : '', [['Run it back', 'go', () => rival(0, 5, b)], ['Shop', 'gold', () => openShop()], ['Home', '', home]]); }
 let sel = null;
 function openLocker(id) { sel = id || sel || S.equip; const n = Math.min(today(), B.DAILY.length), list = [B.RED, ...B.DAILY.slice(0, n)], have = list.filter(b => owns(b.id)).length; $('lcount').textContent = `You have ${have} of the ${list.length} balls so far. ${B.DAILY.length + 1 - list.length} more are on the way.`;
   $('grid').replaceChildren(...list.map((b, i) => { const e = document.createElement('button'), k = document.createElement('canvas'); k.width = k.height = 96; ballPic(k, b); e.className = 'lk' + (owns(b.id) ? '' : ' no') + (S.equip === b.id ? ' eq' : '') + (sel === b.id ? ' sel' : ''); e.append(k, Object.assign(document.createElement('span'), { textContent: b.name })); e.onclick = () => { sel = b.id; const y = $('locker').scrollTop; openLocker(b.id); $('locker').scrollTop = y; }; return e; }));
@@ -120,6 +126,21 @@ function openLocker(id) { sel = id || sel || S.equip; const n = Math.min(today()
   if (owns(b.id)) out.push(S.equip === b.id ? btn('This is your endless ball', '', () => {}) : btn('Use it in endless', 'go', () => { S.equip = b.id; save(); openLocker(b.id); }));
   else { const d = S.days[i], open = i === n && !(d && d.tries.length >= TRIES); if (open) out.push(btn('Fight for it today', 'go', () => $('play').onclick())); else { out.push(el('p', `Side quest: ${B.questText(b.quest)}.`)); if (S.quest?.id === b.id) { const bar = el('div', '', 'bar'), f = document.createElement('i'); f.style.width = Math.min(100, S.quest.n / goal(b) * 100) + '%'; bar.append(f); out.push(bar, el('p', `${S.quest.n} of ${goal(b)}`)); } else out.push(btn(S.quest ? `Switch to this quest (drops ${B.byId(S.quest.id).name})` : 'Start this side quest', 'go', () => { takeQuest(b); openLocker(b.id); })); } }
   D.replaceChildren(...out); show('locker'); }
+
+// ---------- shop ----------
+let want = null; // what you're looking at: ['hat', id] or ['col', id]
+const has1 = (k, i) => k === 'hat' ? !i.id || !!S.hats[i.id] : !i.cost || !!S.cols[i.id], coin = n => { const e = document.createElement('small'); e.append(Object.assign(new Image(), { src: url.ui_coin || '', alt: '' }), String(n)); return e; };
+function portrait(k, d, z) { const x = k.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, k.width, k.height); x.setTransform(z, 0, 0, z, k.width / 2, k.height - z * 4); figure(x, heroPic('idle', d.col), 'idle', 0, d.hat); }
+function openShop(pick) {
+  const top = $('shop').hidden ? 0 : $('shop').scrollTop; want = pick || ['hat', S.hat || HATS[0].id]; const [k, id] = want, list = k === 'hat' ? HATS : COLORS, it = list.find(i => i.id === id) || HATS[0], on = k === 'hat' ? S.hat === it.id : S.col === it.id;
+  $('scoins').replaceChildren(Object.assign(new Image(), { src: url.ui_coin || '', alt: 'Coins' }), String(S.coins)); portrait($('sme'), { hat: k === 'hat' ? it.id : S.hat, col: k === 'col' ? it.id : S.col }, 4);
+  const tile = (k, i) => { const e = document.createElement('button'), v = document.createElement('canvas'); v.width = v.height = 96; if (k === 'hat') { const P = pic['hat_' + i.id]; if (P) put(v.getContext('2d'), P, 0, 12, 6, 72, 72); } else { const x = v.getContext('2d'); i.tones.forEach((t, n) => { x.fillStyle = t; x.fillRect(n % 2 ? 48 : 12, n > 1 ? 48 : 12, 36, 36); }); }
+    const worn = k === 'hat' ? S.hat === i.id : S.col === i.id; e.className = 'lk' + (worn ? ' eq' : '') + (want[0] === k && want[1] === i.id ? ' sel' : ''); e.append(v, Object.assign(document.createElement('span'), { textContent: i.name }), has1(k, i) ? Object.assign(document.createElement('small'), { textContent: worn ? 'Wearing' : 'Yours' }) : coin(i.cost)); e.onclick = () => openShop([k, i.id]); return e; };
+  $('shats').replaceChildren(...HATS.map(i => tile('hat', i))); $('scols').replaceChildren(...COLORS.map(i => tile('col', i)));
+  const b = document.createElement('button'), own = has1(k, it), short = it.cost - S.coins; b.className = own && on ? '' : 'go'; b.textContent = own ? on ? k === 'hat' ? 'Take it off' : 'You\'re wearing this' : 'Wear it' : short > 0 ? `${short} more ${short === 1 ? 'coin' : 'coins'} to go` : `Buy for ${it.cost} coins`; b.disabled = !own && short > 0;
+  b.onclick = () => { if (!own) { if (S.coins < it.cost) return; S.coins -= it.cost; S[k === 'hat' ? 'hats' : 'cols'][it.id] = 1; snd('unlock'); } if (k === 'hat') S.hat = own && on ? '' : it.id; else S.col = it.id; save(); if (mode === 'demo') dress('demo', { seed: 1 }); openShop([k, it.id]); };
+  $('sbody').replaceChildren(Object.assign(document.createElement('h3'), { textContent: it.name }), b); if ($('shop').hidden) show('shop'); $('shop').scrollTop = top;
+}
 
 // ---------- workshop ----------
 $('wball').replaceChildren(...[B.RED, ...B.DAILY].map((b, i) => Object.assign(document.createElement('option'), { value: b.id, textContent: i ? `Day ${i}: ${b.name}` : b.name })));
@@ -171,7 +192,7 @@ addEventListener('keydown', e => { if (mode === 'demo' || e.target.closest?.('in
 addEventListener('keyup', e => { if ((e.code === 'KeyJ' || e.code === 'KeyX') && aiming?.id === 'key') release(null); const k = KEYS[e.code]; if (k) { if (k !== 'jump') { leaned = k === 'r' ? 1 : -1; leanedAt = performance.now(); } K[k] = false; } });
 function pause(v) { if (mode === 'demo') return; paused = v && !online; $('ptitle').textContent = online ? 'Still playing' : 'Paused'; $('pnote').textContent = mode === 'daily' ? 'Quitting uses up this try.' : online ? 'Your friend can still hit you while this is open.' : ''; $('mute').textContent = S.mute ? 'Sound off' : 'Sound on'; show(v ? 'paused' : null); music(!v); dirs.clear(); setDirs(); K.jump = false; aiming = null; }
 $('pause').onclick = () => { pause(true); $('pause').blur(); }; $('resume').onclick = () => pause(false); $('mute').onclick = () => { S.mute = !S.mute; save(); $('mute').textContent = S.mute ? 'Sound off' : 'Sound on'; };
-$('quit').onclick = () => { if (online) online.leave(); else if (mode === 'daily') { G.over = 1; paused = false; finish(); } else if (mode === 'endless') { const { n, a } = info; demo(); endlessOver(n, a); } else { demo(); openWork(); } };
+$('quit').onclick = () => { if (online) online.leave(); else if (mode === 'daily') { G.over = 1; paused = false; finish(); } else if (mode === 'endless') { const { n, a, coins } = info; demo(); endlessOver(n, a, coins); } else { demo(); openWork(); } };
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'demo' && !paused && !online) pause(true); });
 
 // ---------- drawing ----------
@@ -186,9 +207,10 @@ function look(p) { // which animation and frame
   if (p.hp <= 0) return ['out', Math.min(.99, G.overT / 26)]; if (G.over === p.i) return ['win', G.overT / 16 % 1]; if (p.hurt > 5) return ['hurt', 0]; if (p.dash) return ['dodge', 1 - p.dash / (C.T.dashT + 1)]; if (p.wind) return ['windup', G.t / 12 % 1]; if (p.thrown) return ['throw', 1 - p.thrown / 15]; if (p.grab) return ['catch', 0];
   if (p.y < 0) return ['jump', p.vy < 0 ? 0 : .99]; if (Math.abs(p.vx) > .5) return ['run', p.run / 66 % 1]; return ['idle', G.t / 48 % 1]; }
 function glow(b, x, y, r) { if (!b.heat) return; const f = G.t % 6 < 3 ? 1.5 : 0; for (const [e, k] of [[3 + b.heat * 1.6 + f, '#ff6b2c'], [1.5 + b.heat * .8 + f, '#ffd23d']]) { c.fillStyle = k; c.beginPath(); c.arc(x, y, r + e, 0, 7); c.fill(); } }
+function figure(x, P, n, f, hat) { if (!P) return; put(x, P, Math.min(P.n - 1, Math.floor(f * P.n)), -24, -48, 48, 48); const H = pic['hat_' + hat], at = HEADS[n]; if (!H || !at) return; const [hx, hy, turn] = at[Math.min(at.length - 1, Math.floor(f * at.length))]; x.save(); x.translate(hx - 24 + .5, hy - 48 + .5); x.rotate(turn * Math.PI / 180); put(x, H, 0, -12, -26, 24, 24); x.restore(); }
 function man(p) {
-  const [n, f] = look(p), P = p.i ? pic['rival_' + n] || pic['blue_' + n] : pic['hero_' + n]; if (!P) return; let face = p.face; if (n === 'run' && !p.hold && p.vx * face < 0) face = -face; if (n === 'dodge' && p.dashDir) face = p.dashDir;
-  if (p.inv && !p.dash && p.hp > 0 && G.over < 0 && G.t % 8 < 3) c.globalAlpha = .35; c.save(); c.translate(Math.round(p.x * s) / s, Math.round(p.y * s) / s + 2); c.scale(face, 1); put(c, P, Math.min(P.n - 1, Math.floor(f * P.n)), -24, -48, 48, 48); c.restore(); c.globalAlpha = 1;
+  const [n, f] = look(p), d = wear[p.i], P = p.i && mode !== 'online' && pic['rival_' + n] || heroPic(n, d.col || 'red'); if (!P) return; let face = p.face; if (n === 'run' && !p.hold && p.vx * face < 0) face = -face; if (n === 'dodge' && p.dashDir) face = p.dashDir;
+  if (p.inv && !p.dash && p.hp > 0 && G.over < 0 && G.t % 8 < 3) c.globalAlpha = .35; c.save(); c.translate(Math.round(p.x * s) / s, Math.round(p.y * s) / s + 2); c.scale(face, 1); figure(c, P, n, f, d.hat); c.restore(); c.globalAlpha = 1;
   if (p.hold && p.hp > 0) { const b = p.hold, w = n === 'windup', bx = p.x + p.face * (w ? -15 : 13), by = p.y - (w ? 33 : 18); if (!(p.clock < 120 && p.clock % 16 < 6)) glow(b, bx, by, Math.min(b.r, 11)), drawBall(c, b.def, bx, by, Math.min(b.r, 11), 0); }
   if (p.wind && p.i) label('!', p.x, p.y - 54, p.spin ? SPIN[p.spin + 1] : '#ffd23d', 26); else if (p.hold && p.clock < 120 && !p.wind && G.over < 0) label(String(Math.ceil(p.clock / 60)), p.x, p.y - 52, '#fffaee', 22);
 }
@@ -227,8 +249,8 @@ let ff = 0; const flip = setInterval(() => { if ($('work').hidden) return; ff++;
 // On the public site the Workshop (day skipping, test fights, art loading) is hidden. Add #workshop to the address to open it.
 const wantWork = () => location.hash === '#workshop'; $('bwork').hidden = /github\.io$/.test(location.hostname) && !wantWork(); addEventListener('hashchange', () => { if (wantWork()) { $('bwork').hidden = false; if (mode === 'demo') openWork(); } });
 markDone(); demo(); home(); loadAll().then(() => { size(); if (!$('title').hidden) home(); }); requestAnimationFrame(loop);
-window.Game = { $, C, B, S, show, say, snd, show1, demo, home, size, sheet, owns, openLocker, pause, music, clear() { fx = []; shake = 0; trail.clear(); },
-  begin(o, g) { online = o; start('online', { a: B.RED, b: B.RED, seed: 1, skill: 0, say: o.say }); G = g; hpShown = ''; }, end() { online = null; }, set G(g) { G = g; },
+window.Game = { figure, heroPic, $, C, B, S, show, say, snd, show1, demo, home, size, sheet, owns, openLocker, pause, music, clear() { fx = []; shake = 0; trail.clear(); },
+  look: () => mine2(), begin(o, g) { online = o; start('online', { foe: o.foe, a: B.RED, b: B.RED, seed: 1, skill: 0, say: o.say }); G = g; hpShown = ''; }, end() { online = null; }, set G(g) { G = g; },
   presses() { return { l: K.l, r: K.r, jump: K.jump, jumpP, dashP, grabP, thr, aim: steady() }; }, used() { jumpP = dashP = grabP = false; thr = null; }, get mode() { return mode; } };
 window.DD = { get G() { return G; }, get S() { return S; }, tick, pic, brain: C.brain, think: C.think, pilot(k) { ai0 = k === null ? null : C.brain(k, Math.random); }, get mode() { return mode; } }; // for testing
 }
