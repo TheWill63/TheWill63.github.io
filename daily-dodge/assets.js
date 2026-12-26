@@ -5,7 +5,7 @@ const HERO = [
   ['idle', 2, 'Standing still, breathing. Loops.'], ['run', 4, 'Run cycle. Loops.'], ['jump', 2, 'Frame 1 going up, last frame coming down.'], ['dodge', 4, 'The dodge roll. Plays once.'],
   ['windup', 2, 'Arm pulled back, about to throw. This is the warning players react to, so make it obvious.'], ['throw', 2, 'Arm coming through and follow-through. Plays once.'], ['catch', 1, 'Both hands out in front. Has to read clearly, it is a tiny window.'],
   ['hurt', 1, 'Taking a hit.'], ['win', 2, 'Celebrating. Loops.'], ['out', 3, 'Falling over. Stops on the last frame.']];
-const BALLPICS = [['rubber', 'The starter ball everyone owns'], ...[...Balls.BASE, ...Balls.DRAWN].map(b => [b.id, b.name + '. ' + b.blurb])];
+const BALLPICS = [['rubber', 'The starter ball everyone owns'], ...Balls.DAILY.map(b => [b.id, b.name + '. ' + b.blurb])];
 const ASSETS = [
   ...HERO.map(([n, f, d]) => ({ id: 'hero_' + n, group: 'Your player', w: 32, h: 32, frames: f, what: d })),
   ...BALLPICS.map(([n, d]) => ({ id: 'ball_' + n, group: 'Balls', w: 24, h: 24, frames: 1, what: d })),
