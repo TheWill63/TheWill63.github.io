@@ -4,7 +4,7 @@
 // Player 1's phone is the referee: every two seconds it sends the exact state, so the two can never drift apart.
 (function (root) {
 const DELAY = 2, AHEAD = 20, KEEP = 200, CHECK = 120, STEP = 1000 / 60, EASE = .87;
-const BITS = ['l', 'r', 'jump', 'aim', 'jumpP', 'dashP', 'grabP'], HELD = 15;
+const BITS = ['l', 'r', 'jump', 'aim', 'jumpP', 'dashP', 'grabP', 'swapP'], HELD = 15;
 const enc = k => { let b = 0; BITS.forEach((n, i) => { if (k[n]) b |= 1 << i; }); const t = k.thr; return [b, t ? [t.spin || 0, t.x === undefined ? null : +t.x.toFixed(3), t.x === undefined ? null : +t.y.toFixed(3)] : 0]; };
 const dec = v => { const k = {}; BITS.forEach((n, i) => { k[n] = !!(v[0] >> i & 1); }); k.thr = v[1] ? v[1][1] === null ? { spin: v[1][0] } : { spin: v[1][0], x: v[1][1], y: v[1][2] } : null; return k; };
 const ok = v => Array.isArray(v) && Number.isInteger(v[0]) && (v[1] === 0 || Array.isArray(v[1]) && [-1, 0, 1].includes(v[1][0]) && [1, 2].every(i => v[1][i] === null || Number.isFinite(v[1][i])));

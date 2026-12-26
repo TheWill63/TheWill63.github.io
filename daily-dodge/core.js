@@ -1,7 +1,7 @@
 // The fight itself: movement, ball flight, hits, catches and the rival's brain. Runs at 60 steps a second, no drawing.
 (function (root) {
 const W = 320, MID = 160, HAND = 22, TALL = 34, WIDE = 8;
-const T = { run: 1.95, jump: 5.1, g: .27, dash: 4.6, dashT: 13, dashCd: 38, catchT: 18, catchRec: 13, perfect: 6, inv: 75, clock: 300, speed: 4.6, ballG: .045, hearts: 5 };
+const T = { run: 2.3, jump: 5.1, g: .27, dash: 5, dashT: 13, dashCd: 38, catchT: 18, catchRec: 13, perfect: 6, inv: 55, clock: 300, speed: 4.6, ballG: .045, hearts: 5 };
 // Phones round Math.sin and friends differently, which would slowly pull an online match apart. These use only + - * / and sqrt, which are identical everywhere.
 const PI = Math.PI, hypot = (x, y) => Math.sqrt(x * x + y * y);
 const sin = a => { a -= Math.round(a / (2 * PI)) * 2 * PI; if (a > PI / 2) a = PI - a; else if (a < -PI / 2) a = -PI - a; const q = a * a; return a * (1 - q / 6 * (1 - q / 20 * (1 - q / 42 * (1 - q / 72 * (1 - q / 110 * (1 - q / 156)))))); };
@@ -20,10 +20,10 @@ function flight(def, mix) { // how a ball leaves the hand
   return { sp, g, r };
 }
 function ball(def, x, id) { const f = flight(def); return { id, def, x, y: -f.r, vx: 0, vy: 0, r: f.r, r0: f.r, g: f.g, live: -1, by: -1, t: 0, spin: 0, held: -1, n: 0, dodged: false }; }
-function fighter(i, hp) { return { i, x: i ? 260 : 60, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, hp, max: hp, hold: null, dash: 0, dashDir: 1, dashCd: 0, grab: 0, rec: 0, inv: 0, hurt: 0, wind: 0, aim: null, thrown: 0, clock: 0, run: 0, taken: 0, buf: 0, coy: 0, dbuf: 0, gbuf: 0, got: -99, spin: 0, dizzy: 0, pend: null, pendT: 0 }; }
+function fighter(i, hp) { return { i, x: i ? 260 : 60, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, hp, max: hp, hold: null, dash: 0, dashDir: 1, dashCd: 0, grab: 0, rec: 0, inv: 0, hurt: 0, wind: 0, aim: null, thrown: 0, clock: 0, run: 0, taken: 0, buf: 0, coy: 0, dbuf: 0, gbuf: 0, got: -99, spin: 0, dizzy: 0, pend: null, pendT: 0, kit: null, at: 0, swapCd: 0, sbuf: 0 }; }
 function create(o) {
   const g = { t: 0, stop: 0, p: [fighter(0, o.hp0 || T.hearts), fighter(1, o.hp1 || T.hearts)], balls: [ball(o.ballA, 100, 1), ball(o.ballB, 220, 2)], ice: [], ev: [], over: -1, overT: 0, uid: 2, seed: (o.rand ? o.rand() * 1e9 : o.seed || 1) >>> 0, moon: 0, wind0: o.wind0 || 5, wind1: o.wind1 || 26, late: o.late || 0, wait: null };
-  return g;
+  g.p[0].kit = o.kit0 || null; g.p[1].kit = o.kit1 || null; return g;
 }
 const rnd = g => { g.seed = (g.seed + 0x6D2B79F5) >>> 0; let t = g.seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const ev = (g, k, d) => g.ev.push(Object.assign({ k }, d));
@@ -104,10 +104,13 @@ function hurt(g, p, dir, b) {
 }
 function take(g, p, b) { b.held = p.i; b.live = -1; b.r = b.r0; b.chick = b.pull = 0; if (has(b, 'potato') && !b.pot) { b.pot = 280; } b.wall = false; b.fuse = b.stopped = 0; b.vx = b.vy = 0; p.hold = b; p.clock = T.clock; p.got = g.t; b.rest = 0; p.gbuf = 0; if (has(b, 'palette')) { const l = PAINT.filter(t => t !== b.mix); b.mix = l[Math.floor(rnd(g) * l.length)]; } }
 
-function press(p, k) { if (k.jumpP) p.buf = 7; if (k.dashP) p.dbuf = 9; if (k.grabP) p.gbuf = 7; if (k.thr && p.hold && !p.wind) { p.pend = k.thr; p.pendT = 16; } } // presses are remembered for a moment, so one made during a hit or a roll still counts
+// In endless and against a friend each player brings up to three balls (kit) and can turn the one they're holding into the next.
+const upNext = p => !p.kit || p.kit.length < 2 ? -1 : p.hold && p.hold.def.id !== p.kit[p.at].id ? p.at : (p.at + 1) % p.kit.length;
+function swap(g, p) { const b = p.hold, n = upNext(p); if (n < 0) return; const from = b.def.id; p.at = n; p.sbuf = 0; p.swapCd = 12; b.def = p.kit[n]; b.mix = undefined; b.pot = 0; if (has(b, 'palette')) b.mix = PAINT[Math.floor(rnd(g) * PAINT.length)]; const f = flight(b.def, b.mix); b.r = b.r0 = f.r; b.g = f.g; ev(g, 'swap', { i: p.i, x: p.x + p.face * 19, y: p.y - 15, from, to: b.def.id }); }
+function press(p, k) { if (k.swapP) p.sbuf = 9; if (k.jumpP) p.buf = 7; if (k.dashP) p.dbuf = 9; if (k.grabP) p.gbuf = 7; if (k.thr && p.hold && !p.wind) { p.pend = k.thr; p.pendT = 16; } } // presses are remembered for a moment, so one made during a hit or a roll still counts
 function stepFighter(g, p, k) {
   const ground = p.y >= 0, lo = p.i ? MID + 9 : 10, hi = p.i ? W - 10 : MID - 9;
-  for (const n of ['dashCd', 'inv', 'hurt', 'thrown', 'rec', 'buf', 'coy', 'dbuf', 'gbuf']) if (p[n] > 0) p[n]--;
+  for (const n of ['dashCd', 'inv', 'hurt', 'thrown', 'rec', 'buf', 'coy', 'dbuf', 'gbuf', 'swapCd', 'sbuf']) if (p[n] > 0) p[n]--;
   const down = p.hp <= 0; if (down || p.hurt > 6) k = {};
   if (p.dizzy > 0) { p.dizzy--; k = Object.assign({}, k, { l: k.r, r: k.l }); }
   press(p, k); if (ground) p.coy = 6; if (!p.hold || p.pendT-- <= 0) p.pend = null;
@@ -115,7 +118,7 @@ function stepFighter(g, p, k) {
   let slip = false; if (ground) for (const z of g.ice) if (Math.abs(z.x - p.x) < 34) slip = true;
   if (p.dash > 0) { p.dash--; p.vx = p.dashDir * T.dash; p.vy = Math.min(p.vy, 0); if (p.dash === 0) p.vx *= .4; }
   else {
-    const want = ((k.r ? 1 : 0) - (k.l ? 1 : 0)) * T.run * (p.grab || p.rec ? .3 : p.wind || k.aim ? .45 : 1), acc = slip ? .055 : ground ? .42 : .26;
+    const want = ((k.r ? 1 : 0) - (k.l ? 1 : 0)) * T.run * (p.grab || p.rec ? .3 : p.wind || k.aim ? .45 : 1), acc = slip ? .055 : ground ? .5 : .31;
     p.vx += clamp(want - p.vx, -acc, acc);
     if (p.buf && p.coy && !p.grab) { p.vy = -T.jump; p.buf = p.coy = 0; ev(g, 'jump', { i: p.i, x: p.x }); }
     p.vy += T.g * (g.moon ? .42 : 1); if (!k.jump && p.vy < -2.2 && !p.hurt) p.vy = -2.2;
@@ -125,6 +128,7 @@ function stepFighter(g, p, k) {
   if (p.x < lo || p.x > hi) { p.x = clamp(p.x, lo, hi); p.vx = 0; }
   p.run += Math.abs(p.vx);
   if (down) { if (p.hold) { const b = p.hold; p.hold = null; b.held = -1; b.g = .2; } return; }
+  if (p.hold && p.sbuf && !p.swapCd && !p.wind) swap(g, p);
   if (p.hold) {
     if (p.wind > 0) { if (--p.wind === 0) launch(g, p); }
     else { p.clock--; const go = p.pend || (p.clock <= 0 ? {} : null); if (go && !p.dash) { p.aim = go.x !== undefined ? go : null; p.spin = go.spin || 0; p.pend = null; p.wind = p.i ? g.wind1 : g.wind0; ev(g, 'wind', { i: p.i }); } }
@@ -211,9 +215,9 @@ function plan(g, i, m) {
 function copy(g) { const n = Object.assign({}, g, { ev: [], ice: g.ice.map(z => Object.assign({}, z)) }); n.balls = g.balls.map(b => Object.assign({}, b)); n.p = g.p.map(p => Object.assign({}, p, { hold: p.hold ? n.balls[g.balls.indexOf(p.hold)] : null })); return n; }
 // The same match seen from the other side, so the player on the right also plays from the left.
 function mirror(g) { const n = copy(g), o = i => i < 0 ? i : 1 - i, f = e => { e.x = W - e.x; e.vx = -e.vx; if (e.px !== undefined) e.px = W - e.px; }; n.p.reverse(); for (const p of n.p) { f(p); p.i = 1 - p.i; p.face = -p.face; p.dashDir = -p.dashDir; } for (const b of n.balls) { f(b); b.live = o(b.live); b.held = o(b.held); b.by = o(b.by); b.spin = -b.spin; } for (const z of n.ice) z.x = W - z.x; n.over = o(n.over); return n; }
-const pack = g => { const n = copy(g); for (const p of n.p) p.hold = p.hold ? n.balls.indexOf(p.hold) : -1; for (const b of n.balls) b.def = b.def.id; return n; };
-const unpack = (o, byId) => { const n = JSON.parse(JSON.stringify(o)); for (const b of n.balls) b.def = byId(b.def); for (const p of n.p) p.hold = p.hold >= 0 ? n.balls[p.hold] : null; return n; };
+const pack = g => { const n = copy(g); for (const p of n.p) { p.hold = p.hold ? n.balls.indexOf(p.hold) : -1; if (p.kit) p.kit = p.kit.map(d => d.id); } for (const b of n.balls) b.def = b.def.id; return n; };
+const unpack = (o, byId) => { const n = JSON.parse(JSON.stringify(o)); for (const b of n.balls) b.def = byId(b.def); for (const p of n.p) { p.hold = p.hold >= 0 ? n.balls[p.hold] : null; if (p.kit) p.kit = p.kit.map(byId); } return n; };
 function path(g, p, aim, spin = 0) { const b = p.hold; if (!b) return []; const c = Object.assign({}, b, { sim: true }), sp = pace(b, spin); let a = aim; if (a) { const m = hypot(a.x, a.y) || 1; a = { x: p.face * Math.max(a.x * p.face / m * sp, sp * .25), y: a.y / m * sp }; } else a = autoAim(g, p, b, spin); arm(g, p, c, a, spin); const out = []; for (let i = 0; i < (spin ? 44 : 26) && c.live >= 0; i++) { fly(g, c); if (i % 3 === 2) out.push([c.x, c.y]); } return out; }
-const api = { sin, cos, atan2, path, copy, mirror, pack, unpack, W, MID, T, HAND, TALL, create, step, brain, think, has, hidden, flight, autoAim };
+const api = { sin, cos, atan2, path, copy, mirror, pack, unpack, W, MID, T, HAND, TALL, create, step, brain, think, has, hidden, flight, autoAim, upNext };
 if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);
