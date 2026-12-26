@@ -13,7 +13,7 @@ const has = (b, t) => b.def.tr.includes(t) || b.mix === t;
 const PAINT = ['superb', 'redlight', 'triplets', 'snow', 'bee']; // what Color Palette can turn into
 
 function flight(def, mix) { // how a ball leaves the hand
-  const h = t => def.tr.includes(t) || mix === t; let sp = T.speed * (def.sp || 1), g = T.ballG, r = 8 * (def.size || 1);
+  const h = t => def.tr.includes(t) || mix === t; let sp = T.speed * (def.sp || 1), g = T.ballG, r = 11 * (def.size || 1);
   if (h('comeback')) { sp *= 1.2; g = 0; } if (h('bowling')) { g = .17; r *= 1.12; } if (h('rocket')) { sp *= .42; g = 0; } if (h('balloon')) { sp *= .62; g = 0; r *= 1.45; }
   if (h('bee')) { sp *= .88; g = 0; } if (h('magnet')) { sp *= .85; g = 0; } if (h('snow')) { sp *= .9; g = Math.min(g, .03); } if (h('tennis')) sp *= 1.15; if (h('superb')) g = Math.max(g, .09); if (h('banana')) { g = .1; sp *= .95; } if (h('redlight')) g = Math.min(g, .02);
   if (h('hole')) { sp *= .95; g = 0; } if (h('copycat')) { sp *= .88; g = 0; } if (h('wrap')) { sp *= 1.1; g = 0; } if (h('egg')) g = .07; if (h('moon')) g = Math.min(g, .025);
@@ -71,7 +71,7 @@ function fly(g, b) { // one step of a live ball
   if (has(b, 'rocket') && b.stopped === 0) { const s = hypot(b.vx, b.vy); if (s < 8.5) { b.vx *= 1.055; b.vy *= 1.055; } }
   if (has(b, 'comeback')) { if (!b.back && (b.x - b.turn) * dir > 0) b.back = true; if (b.back && b.vx * dir > -b.sp) { b.vx -= dir * .42; if (b.vx * dir <= 0) { const n = Math.max(20, Math.abs(b.x - g.p[o].x) / b.sp); b.vy = clamp((-HAND - b.y) / n, -1, 1); } } }
   if (has(b, 'banana') && !b.up && (b.x - b.rise) * dir > 0) { b.up = true; b.g = -.05; b.vy = -Math.abs(b.sp) * .3; }
-  if (has(b, 'snow')) b.r = Math.min(b.r0 * 2.1, b.r + .24 * b.r0 / 8);
+  if (has(b, 'snow')) b.r = Math.min(b.r0 * 1.8, b.r + .24);
   if (has(b, 'triplets') && !b.clone && !b.split && b.t === 13) { b.split = true; if (!b.sim) { for (const s of [-1, 1]) { const c = Object.assign({}, b, { id: ++g.uid, clone: true, vy: b.vy + s * 1.05 }); g.balls.push(c); } ev(g, 'split', { x: b.x, y: b.y }); } }
   if (has(b, 'shadow') && !b.clone && !b.split && b.t === 8) { b.split = true; if (!b.sim) { g.balls.push(Object.assign({}, b, { id: ++g.uid, clone: true, fake: true, vy: b.vy + (rnd(g) < .5 ? -1 : 1) * 1.15 })); ev(g, 'split', { x: b.x, y: b.y }); } }
   if (has(b, 'portal') && !b.ported && (b.x - MID) * dir > 0) { b.ported = true; if (!b.sim) ev(g, 'wrap', { x: b.x, y: b.y }); b.x = b.px = dir > 0 ? W - 16 : 16; b.y = b.py = -92; b.vx = b.vy = 0; b.stopped = 26; if (!b.sim) ev(g, 'halt', { x: b.x, y: b.y }); return; }
@@ -96,7 +96,7 @@ function fly(g, b) { // one step of a live ball
   if (b.y < -300) b.vy = Math.abs(b.vy) + .5;
   if (b.t > 420) die(g, b);
 }
-function touching(b, p) { const nx = clamp(b.x, p.x - WIDE, p.x + WIDE), ny = clamp(b.y, p.y - TALL, p.y), r = b.r * .82; const dx = b.x - nx, dy = b.y - ny; return dx * dx + dy * dy < r * r; }
+function touching(b, p) { const nx = clamp(b.x, p.x - WIDE, p.x + WIDE), ny = clamp(b.y, p.y - TALL, p.y), r = b.r * .72; const dx = b.x - nx, dy = b.y - ny; return dx * dx + dy * dy < r * r; }
 function hurt(g, p, dir, b) {
   if (b && has(b, 'thief') && b.by === 1 - p.i) { const o = g.p[b.by]; if (o.hp < o.max) { o.hp++; ev(g, 'steal', { i: o.i, x: o.x, y: o.y - 40 }); } }
   p.hp--; p.taken++; p.inv = T.inv; p.hurt = 22; p.vx = dir * 2.6; p.vy = -2.4; p.wind = 0; p.grab = p.rec = 0; g.stop = 7;
