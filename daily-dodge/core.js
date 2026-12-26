@@ -23,14 +23,14 @@ function ball(def, x, id) { const f = flight(def); return { id, def, x, y: -f.r,
 function fighter(i, hp) { return { i, x: i ? 260 : 60, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, hp, max: hp, hold: null, dash: 0, dashDir: 1, dashCd: 0, grab: 0, rec: 0, inv: 0, hurt: 0, wind: 0, aim: null, thrown: 0, clock: 0, run: 0, taken: 0, buf: 0, coy: 0, dbuf: 0, gbuf: 0, got: -99, spin: 0, dizzy: 0, pend: null, pendT: 0, kit: null, at: 0, swapCd: 0, sbuf: 0 }; }
 function create(o) {
   const g = { t: 0, stop: 0, p: [fighter(0, o.hp0 || T.hearts), fighter(1, o.hp1 || T.hearts)], balls: [Object.assign(ball(o.ballA, 100, 1), { home: 0 }), Object.assign(ball(o.ballB, 220, 2), { home: 1 })], ice: [], ev: [], over: -1, overT: 0, uid: 2, seed: (o.rand ? o.rand() * 1e9 : o.seed || 1) >>> 0, moon: 0, wind0: o.wind0 || 5, wind1: o.wind1 || 26, late: o.late || 0, wait: null };
-  g.p[0].kit = o.kit0 || null; g.p[1].kit = o.kit1 || null; return g;
+  g.p[0].kit = o.kit0 || null; g.p[1].kit = o.kit1 || null; if (o.pow1 > 1) g.p[1].pow = o.pow1; return g;
 }
 const rnd = g => { g.seed = (g.seed + 0x6D2B79F5) >>> 0; let t = g.seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const ev = (g, k, d) => g.ev.push(Object.assign({ k }, d));
 // Spin: 1 is topspin (dips hard, then skips on low), -1 is backspin (floats, then hops back toward the thrower). heat comes from perfect catches.
 const pace = (b, spin) => flight(b.def, b.mix).sp * (spin > 0 ? 1.06 : spin < 0 ? .93 : 1) * (1 + .15 * (b.heat || 0));
 function arm(g, p, b, a, spin = 0) { // puts ball b in flight from p's hand with speed a
-  const f = flight(b.def, b.mix), q = g.p[1 - p.i], fast = g.t > 4500 ? 1.3 : 1, r = has(b, 'snow') ? b.r0 * .65 : b.r0;
+  const f = flight(b.def, b.mix), q = g.p[1 - p.i], fast = (g.t > 4500 ? 1.3 : 1) * (p.pow || 1), r = has(b, 'snow') ? b.r0 * .65 : b.r0;
   Object.assign(b, { held: -1, live: p.i, by: p.i, t: 0, n: 0, r, g: f.g, x: p.x + p.face * 10, y: p.y - Math.max(HAND, has(b, 'balloon') ? r + 8 : 0), vx: a.x * fast, vy: a.y * fast, dodged: false, air: p.y < -4, stopped: 0, fuse: 0, sp: pace(b, spin) * fast, spun: spin, cv: (spin > 0 ? .085 : spin < 0 ? -.034 : 0) * (f.sp / T.speed) * (f.sp / T.speed) * (has(b, 'balloon') || has(b, 'banana') ? .35 : 1), kick: false, split: false, wall: false, back: false, up: false, chick: 0, pull: 0, wraps: 0, ported: false, slip: false, safe: 0, qy: q.y,
     turn: clamp(q.x + p.face * 30, 24, W - 24), rise: q.x - p.face * 66 });
 }
@@ -178,6 +178,8 @@ function step(g, a, b) {
   g.balls = g.balls.filter(b => !b.gone);
 }
 
+// Endless: how good rival number n + 1 is. They learn until 12. After that they also get hearts, harder throws and three balls of their own.
+function level(n) { const x = Math.max(0, n - 11), skill = x ? Math.min(1.15, .95 + x * .012) : Math.min(.95, .22 + n * .07); return { skill, hp1: Math.min(7, 3 + Math.floor((x + 4) / 5)), pow1: 1 + Math.min(.45, x * .02), balls: x ? 3 : 1, wind1: Math.max(12, Math.round(32 - 14 * skill - x * .2)) }; }
 // The rival. It only gets the same buttons you do. skill runs 0 to 1.
 function brain(skill, rand) { return { skill, rand, seen: new Map(), throwAt: 0, spot: 0, spotT: 0, jumpHold: 0, hop: false }; }
 function when(g, b, p) { const c = Object.assign({}, b, { sim: true }); for (let i = 1; i < 34; i++) { fly(g, c); if (c.live < 0) return null; if (c.fuse) return hypot(p.x - c.x, p.y - 14 - c.y) < 48 ? { n: i + c.fuse, y: c.y, x: c.x, boom: true } : null; if (touching(c, p)) return { n: i, y: c.y, x: c.x }; } return null; }
@@ -200,10 +202,12 @@ function plan(g, i, m) {
   if (busy) return k;
   if (!p.hold) {
     let best = null; for (const b of g.balls) if (b.live < 0 && b.held < 0 && (i ? b.x > MID - 4 : b.x < MID + 4)) if (!best || Math.abs(b.x - p.x) < Math.abs(best.x - p.x)) best = b;
-    if (best) gx = best.x; m.throwAt = 0;
+    if (best) gx = best.x; m.throwAt = 0; m.picked = false;
   } else if (!p.wind) {
     if (!m.throwAt) { m.throwAt = g.t + Math.round((30 + R() * 80) * (1.35 - .6 * s)); if (p.hold.pot) m.throwAt = Math.min(m.throwAt, g.t + 20 + Math.round(R() * 45)); m.hop = R() < .35; m.spin = R() < s * .65 ? (R() < .5 ? 1 : -1) : 0; }
-    if (g.t >= m.throwAt) {
+    if (!m.picked) { m.picked = true; m.swaps = canSwap(p) ? Math.floor(R() * p.kit.length) : 0; m.swapAt = g.t + 8 + Math.round(R() * 12); }
+    if (m.swaps > 0 && canSwap(p) && g.t >= m.swapAt) { k.swapP = true; m.swaps--; m.swapAt = g.t + 16; }
+    if (g.t >= m.throwAt && !(m.swaps > 0)) {
       if (m.hop && p.y >= 0) { k.jumpP = k.jump = true; m.jumpHold = 16; m.hop = false; m.throwAt = g.t + 3; }
       else { const a = autoAim(g, p, p.hold, m.spin), er = (R() - .5) * (.3 - .22 * s), lead = s > .45 ? q.vx * .5 * (s - .3) : 0, ax = a.x + lead; k.thr = { x: ax * cos(er) - a.y * sin(er), y: ax * sin(er) + a.y * cos(er), spin: m.spin }; }
     }
@@ -218,6 +222,6 @@ function mirror(g) { const n = copy(g), o = i => i < 0 ? i : 1 - i, f = e => { e
 const pack = g => { const n = copy(g); for (const p of n.p) { p.hold = p.hold ? n.balls.indexOf(p.hold) : -1; if (p.kit) p.kit = p.kit.map(d => d.id); } for (const b of n.balls) b.def = b.def.id; return n; };
 const unpack = (o, byId) => { const n = JSON.parse(JSON.stringify(o)); for (const b of n.balls) b.def = byId(b.def); for (const p of n.p) { p.hold = p.hold >= 0 ? n.balls[p.hold] : null; if (p.kit) p.kit = p.kit.map(byId); } return n; };
 function path(g, p, aim, spin = 0) { const b = p.hold; if (!b) return []; const c = Object.assign({}, b, { sim: true }), sp = pace(b, spin); let a = aim; if (a) { const m = hypot(a.x, a.y) || 1; a = { x: p.face * Math.max(a.x * p.face / m * sp, sp * .25), y: a.y / m * sp }; } else a = autoAim(g, p, b, spin); arm(g, p, c, a, spin); const out = []; for (let i = 0; i < (spin ? 44 : 26) && c.live >= 0; i++) { fly(g, c); if (i % 3 === 2) out.push([c.x, c.y]); } return out; }
-const api = { sin, cos, atan2, path, copy, mirror, pack, unpack, W, MID, T, HAND, TALL, create, step, brain, think, has, hidden, flight, autoAim, upNext, canSwap };
+const api = { sin, cos, atan2, path, copy, mirror, pack, unpack, W, MID, T, HAND, TALL, create, step, brain, think, has, hidden, flight, autoAim, upNext, canSwap, level };
 if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

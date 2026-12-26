@@ -61,7 +61,7 @@ let wear = [{}, {}]; const mine2 = () => ({ hat: S.hat, col: S.col }), other = c
 function dress(m, o) { const r = B.rng(o.seed + 5), h = m === 'endless' ? r() < .7 ? HATS[Math.floor(r() * HATS.length)].id : '' : S.hat; wear = [mine2(), o.foe ? { hat: o.foe.hat, col: o.foe.col === S.col ? other() : o.foe.col } : { hat: h, col: other() }]; }
 function start(m, o) {
   dress(m, o);
-  mode = m; info = o; const r = B.rng(o.seed); G = C.create({ ballA: o.a, ballB: o.b, hp0: o.hp0, hp1: o.hp1, rand: r, kit0: o.kit, wind1: Math.round(32 - 14 * o.skill) });
+  mode = m; info = o; const r = B.rng(o.seed); G = C.create({ ballA: o.a, ballB: o.b, hp0: o.hp0, hp1: o.hp1, rand: r, kit0: o.kit, kit1: o.kit1, pow1: o.pow1, wind1: o.wind1 || Math.round(32 - 14 * o.skill) });
   ai1 = C.brain(o.skill, r); ai0 = m === 'demo' ? C.brain(.6, r) : null; if (o.hp0 && m === 'endless') G.p[0].max = 5; fx = []; paused = false; said = 0; clock = 0; aiming = thr = null; jumpP = dashP = grabP = swapP = false; K.l = K.r = K.jump = false; dark = 0;
   document.body.classList.toggle('play', m !== 'demo'); $('hud').hidden = m === 'demo'; if (m !== 'demo') { show(null); if (!song) music(true); say(o.say || 'Dodge!', 1000); } else music(false); size();
 }
@@ -95,7 +95,7 @@ function finish() {
   else { snd(won ? 'win' : 'lose'); demo(); sheet(o.a, won ? 'You win' : 'You lose', `That fight took ${Math.round(secs)} seconds.`, '', [['Again', 'go', () => test(o.a, o.skill)], ['Workshop', '', () => openWork()]]); }
 }
 const test = (b, k) => start('test', { a: b, b, seed: Date.now() % 1e6, skill: k });
-function rival(n, hp, coins = 0) { const r = B.rng(Date.now() % 1e9 + n), pool = B.DAILY; start('endless', { n, coins, a: kit()[0], kit: kit(), b: pool[Math.floor(r() * pool.length)], hp0: hp, hp1: 3, skill: Math.min(.95, .22 + n * .07), seed: Math.floor(r() * 1e9), say: `Rival ${n + 1}` }); if (n) add('ui_coin', G.p[0].x, -56, { rise: 60 }); }
+function rival(n, hp, coins = 0) { const r = B.rng(Date.now() % 1e9 + n), v = C.level(n), kit1 = [...B.DAILY].map(b => [r(), b]).sort((a, b) => a[0] - b[0]).slice(0, v.balls).map(x => x[1]); start('endless', { n, coins, a: kit()[0], kit: kit(), b: kit1[0], kit1, hp0: hp, hp1: v.hp1, pow1: v.pow1, wind1: v.wind1, skill: v.skill, seed: Math.floor(r() * 1e9), say: `Rival ${n + 1}` }); if (n) add('ui_coin', G.p[0].x, -56, { rise: 60 }); }
 
 // ---------- side quests ----------
 const goal = b => b.quest[1];
