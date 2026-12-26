@@ -1,6 +1,6 @@
 // Playing a friend. The two phones talk straight to each other (PeerJS finds the other phone, then steps out of the way).
 {
-const { $, C, B, S } = Game, VERSION = 2, PRE = 'dailydodge-v1-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ', HOME = 'https://thewill63.github.io/daily-dodge/';
+const { $, C, B, S } = Game, VERSION = 3, PRE = 'dailydodge-v1-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ', HOME = 'https://thewill63.github.io/daily-dodge/';
 const canPlay = /github\.io$|^localhost$/.test(location.hostname) || !!window.PEER_OPTS; // claude.ai doesn't let a page talk to another phone
 let friend = { hat: '', col: 'blue' }; const meet = l => { friend = { hat: l && HATS.some(h => h.id === l.hat) ? l.hat : '', col: l && COLORS.some(c => c.id === l.col) ? l.col : 'blue' }; };
 let fast = null, ping = 0, way = '';
@@ -52,7 +52,7 @@ function got(m) {
   else if (m.k === 'full') fail('Match is full', 'Two people are already playing that one.'); else if (m.k === 'bye') gone();
 }
 function begin() { const n = round + 1, seed = Math.floor(Math.random() * 1e9), a = myBall(); send({ k: 'go', n, a, b: theirs, seed }); play(n, B.byId(a), B.byId(theirs), seed); }
-function play(n, a, b, seed) { round = n; again = [false, false]; seen = []; told = false; playing = true; wait = 0; const me = host ? 0 : 1; sess = new Net.Session({ core: C, me, byId: B.byId, round: n, send: quick, g: C.create({ ballA: a, ballB: b, seed, wind0: 9, wind1: 9 }) }); heard = performance.now(); Game.clear(); Game.begin({ foe: friend, tick, leave, rate: () => sess ? sess.rate() : 1, flush: () => sess && sess.push(), name: () => { if (sess && sess.f % 60 === 0) ping = Math.round(sess.rtt); return ping ? `Friend, ${ping} ms` : 'Friend'; }, say: 'Dodge!' }, view()); }
+function play(n, a, b, seed) { round = n; again = [false, false]; seen = []; told = false; playing = true; wait = 0; const me = host ? 0 : 1; sess = new Net.Session({ core: C, me, byId: B.byId, round: n, send: quick, g: C.create({ ballA: a, ballB: b, seed, wind0: 9, wind1: 9, late: 5 }) }); heard = performance.now(); Game.clear(); Game.begin({ foe: friend, tick, leave, rate: () => sess ? sess.rate() : 1, flush: () => sess && sess.push(), name: () => { if (sess && sess.f % 60 === 0) ping = Math.round(sess.rtt); return ping ? `Friend, ${ping} ms` : 'Friend'; }, say: 'Dodge!' }, view()); }
 const view = () => host ? sess.shown() : C.mirror(sess.shown());
 const BIG = ['hit', 'catch', 'throw', 'boom', 'clash', 'steal', 'slip', 'hatch', 'pull'];
 function fresh(e) { const key = e.k + (e.i === undefined ? '' : e.i); if (seen.some(o => o.key === key && Math.abs(o.at - e.at) < 11 && (e.old || BIG.includes(e.k)))) return false; seen.push({ key, at: e.at }); if (seen.length > 60) seen.shift(); return true; } // a replayed moment is only shown once

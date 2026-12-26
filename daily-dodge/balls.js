@@ -55,9 +55,13 @@ const MIXES = (() => {
 // day = the day it is the daily ball. Everything planned for that day or later moves back one, so only ever use days that haven't happened yet.
 // { id: 'pizza', name: 'Pizza', col: '#e8912d', blurb: '...', tr: ['bee', 'thief'], size: 1, sp: 1, quest: ['catch', 15], day: 12 },
 const DRAWN = [
+  { id: 'shadow', name: 'Shadow', col: '#4a4358', blurb: 'Throws a fake along with it. The fake has no eyes.', tr: ['shadow'], quest: ['dodge', 20], day: 4 },
+  { id: 'portal', name: 'Portal', col: '#f08a3c', blurb: 'Goes in one portal and comes out of another behind you.', tr: ['portal'], quest: ['airhit', 10], day: 6 },
+  { id: 'palette', name: 'Color Palette', col: '#ecc296', blurb: 'Changes color every time it is picked up. Each color is a different trick.', tr: ['palette'], quest: ['catch', 20], day: 8 },
 ];
+const FIRST = ['comeback', 'bowling', 'triplets', 'ghost', 'superb', 'redlight', 'moon', 'snow', 'soap']; // the ones Will has drawn come up before the stand-ins
 for (const b of DRAWN) { b.art = 'ball_' + b.id; b.quest = b.quest || QUESTS[DRAWN.indexOf(b) % QUESTS.length]; }
-const DAILY = [...BASE, ...MIXES];
+const DAILY = [...FIRST.map(id => BASE.find(b => b.id === id)), ...BASE.filter(b => !FIRST.includes(b.id)), ...MIXES];
 for (const b of [...DRAWN].sort((a, b) => a.day - b.day)) DAILY.splice(b.day - 1, 0, b);
 const START = [2026, 11, 24];
 const dayNumber = (d = new Date()) => Math.max(1, Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(...START)) / 864e5) + 1);

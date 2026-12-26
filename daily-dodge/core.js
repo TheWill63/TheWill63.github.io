@@ -9,10 +9,11 @@ const cos = a => sin(a + PI / 2);
 const atan = z => { let k = 1; for (let i = 0; i < 3; i++) { z = z / (1 + Math.sqrt(1 + z * z)); k *= 2; } const q = z * z; return k * z * (1 - q * (1 / 3 - q * (1 / 5 - q * (1 / 7 - q * (1 / 9 - q / 11))))); };
 const atan2 = (y, x) => x > 0 ? atan(y / x) : x < 0 ? atan(y / x) + (y < 0 ? -PI : PI) : y > 0 ? PI / 2 : y < 0 ? -PI / 2 : 0;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const has = (b, t) => b.def.tr.includes(t);
+const has = (b, t) => b.def.tr.includes(t) || b.mix === t;
+const PAINT = ['superb', 'redlight', 'triplets', 'snow', 'bee']; // what Color Palette can turn into
 
-function flight(def) { // how a ball leaves the hand
-  const h = t => def.tr.includes(t); let sp = T.speed * (def.sp || 1), g = T.ballG, r = 8 * (def.size || 1);
+function flight(def, mix) { // how a ball leaves the hand
+  const h = t => def.tr.includes(t) || mix === t; let sp = T.speed * (def.sp || 1), g = T.ballG, r = 8 * (def.size || 1);
   if (h('comeback')) { sp *= 1.2; g = 0; } if (h('bowling')) { g = .17; r *= 1.12; } if (h('rocket')) { sp *= .42; g = 0; } if (h('balloon')) { sp *= .62; g = 0; r *= 1.45; }
   if (h('bee')) { sp *= .88; g = 0; } if (h('magnet')) { sp *= .85; g = 0; } if (h('snow')) { sp *= .9; g = Math.min(g, .03); } if (h('tennis')) sp *= 1.15; if (h('superb')) g = Math.max(g, .09); if (h('banana')) { g = .1; sp *= .95; } if (h('redlight')) g = Math.min(g, .02);
   if (h('hole')) { sp *= .95; g = 0; } if (h('copycat')) { sp *= .88; g = 0; } if (h('wrap')) { sp *= 1.1; g = 0; } if (h('egg')) g = .07; if (h('moon')) g = Math.min(g, .025);
@@ -21,16 +22,16 @@ function flight(def) { // how a ball leaves the hand
 function ball(def, x, id) { const f = flight(def); return { id, def, x, y: -f.r, vx: 0, vy: 0, r: f.r, r0: f.r, g: f.g, live: -1, by: -1, t: 0, spin: 0, held: -1, n: 0, dodged: false }; }
 function fighter(i, hp) { return { i, x: i ? 260 : 60, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, hp, max: hp, hold: null, dash: 0, dashDir: 1, dashCd: 0, grab: 0, rec: 0, inv: 0, hurt: 0, wind: 0, aim: null, thrown: 0, clock: 0, run: 0, taken: 0, buf: 0, coy: 0, dbuf: 0, gbuf: 0, got: -99, spin: 0, dizzy: 0, pend: null, pendT: 0 }; }
 function create(o) {
-  const g = { t: 0, stop: 0, p: [fighter(0, o.hp0 || T.hearts), fighter(1, o.hp1 || T.hearts)], balls: [ball(o.ballA, 100, 1), ball(o.ballB, 220, 2)], ice: [], ev: [], over: -1, overT: 0, uid: 2, seed: (o.rand ? o.rand() * 1e9 : o.seed || 1) >>> 0, moon: 0, wind0: o.wind0 || 5, wind1: o.wind1 || 26 };
+  const g = { t: 0, stop: 0, p: [fighter(0, o.hp0 || T.hearts), fighter(1, o.hp1 || T.hearts)], balls: [ball(o.ballA, 100, 1), ball(o.ballB, 220, 2)], ice: [], ev: [], over: -1, overT: 0, uid: 2, seed: (o.rand ? o.rand() * 1e9 : o.seed || 1) >>> 0, moon: 0, wind0: o.wind0 || 5, wind1: o.wind1 || 26, late: o.late || 0, wait: null };
   return g;
 }
 const rnd = g => { g.seed = (g.seed + 0x6D2B79F5) >>> 0; let t = g.seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const ev = (g, k, d) => g.ev.push(Object.assign({ k }, d));
 // Spin: 1 is topspin (dips hard, then skips on low), -1 is backspin (floats, then hops back toward the thrower). heat comes from perfect catches.
-const pace = (b, spin) => flight(b.def).sp * (spin > 0 ? 1.06 : spin < 0 ? .93 : 1) * (1 + .15 * (b.heat || 0));
+const pace = (b, spin) => flight(b.def, b.mix).sp * (spin > 0 ? 1.06 : spin < 0 ? .93 : 1) * (1 + .15 * (b.heat || 0));
 function arm(g, p, b, a, spin = 0) { // puts ball b in flight from p's hand with speed a
-  const f = flight(b.def), q = g.p[1 - p.i], fast = g.t > 4500 ? 1.3 : 1, r = has(b, 'snow') ? b.r0 * .65 : b.r0;
-  Object.assign(b, { held: -1, live: p.i, by: p.i, t: 0, n: 0, r, g: f.g, x: p.x + p.face * 10, y: p.y - Math.max(HAND, has(b, 'balloon') ? r + 8 : 0), vx: a.x * fast, vy: a.y * fast, dodged: false, air: p.y < -4, stopped: 0, fuse: 0, sp: pace(b, spin) * fast, spun: spin, cv: (spin > 0 ? .085 : spin < 0 ? -.034 : 0) * (f.sp / T.speed) * (f.sp / T.speed) * (has(b, 'balloon') || has(b, 'banana') ? .35 : 1), kick: false, split: false, wall: false, back: false, up: false, chick: 0, pull: 0, wraps: 0, slip: false, safe: 0, qy: q.y,
+  const f = flight(b.def, b.mix), q = g.p[1 - p.i], fast = g.t > 4500 ? 1.3 : 1, r = has(b, 'snow') ? b.r0 * .65 : b.r0;
+  Object.assign(b, { held: -1, live: p.i, by: p.i, t: 0, n: 0, r, g: f.g, x: p.x + p.face * 10, y: p.y - Math.max(HAND, has(b, 'balloon') ? r + 8 : 0), vx: a.x * fast, vy: a.y * fast, dodged: false, air: p.y < -4, stopped: 0, fuse: 0, sp: pace(b, spin) * fast, spun: spin, cv: (spin > 0 ? .085 : spin < 0 ? -.034 : 0) * (f.sp / T.speed) * (f.sp / T.speed) * (has(b, 'balloon') || has(b, 'banana') ? .35 : 1), kick: false, split: false, wall: false, back: false, up: false, chick: 0, pull: 0, wraps: 0, ported: false, slip: false, safe: 0, qy: q.y,
     turn: clamp(q.x + p.face * 30, 24, W - 24), rise: q.x - p.face * 66 });
 }
 // A plain tap throws straight at where they are right now. It tries a fan of angles with the real ball and keeps the best one, so every trick and mix can reach.
@@ -72,6 +73,8 @@ function fly(g, b) { // one step of a live ball
   if (has(b, 'banana') && !b.up && (b.x - b.rise) * dir > 0) { b.up = true; b.g = -.05; b.vy = -Math.abs(b.sp) * .3; }
   if (has(b, 'snow')) b.r = Math.min(b.r0 * 2.1, b.r + .24 * b.r0 / 8);
   if (has(b, 'triplets') && !b.clone && !b.split && b.t === 13) { b.split = true; if (!b.sim) { for (const s of [-1, 1]) { const c = Object.assign({}, b, { id: ++g.uid, clone: true, vy: b.vy + s * 1.05 }); g.balls.push(c); } ev(g, 'split', { x: b.x, y: b.y }); } }
+  if (has(b, 'shadow') && !b.clone && !b.split && b.t === 8) { b.split = true; if (!b.sim) { g.balls.push(Object.assign({}, b, { id: ++g.uid, clone: true, fake: true, vy: b.vy + (rnd(g) < .5 ? -1 : 1) * 1.15 })); ev(g, 'split', { x: b.x, y: b.y }); } }
+  if (has(b, 'portal') && !b.ported && (b.x - MID) * dir > 0) { b.ported = true; if (!b.sim) ev(g, 'wrap', { x: b.x, y: b.y }); b.x = b.px = dir > 0 ? W - 16 : 16; b.y = b.py = -92; b.vx = b.vy = 0; b.stopped = 26; if (!b.sim) ev(g, 'halt', { x: b.x, y: b.y }); return; }
   if (has(b, 'magnet') && (q.x - b.x) * Math.sign(b.vx) > 14) { const a = atan2(b.vy, b.vx), w = atan2(q.y - TALL / 2 - b.y, q.x - b.x); let d = w - a; d = atan2(sin(d), cos(d)); const n = a + clamp(d, -.035, .035), s = hypot(b.vx, b.vy); b.vx = cos(n) * s; b.vy = sin(n) * s; }
   b.vy += b.g + b.cv; b.x += b.vx; b.y += b.vy;
   if (has(b, 'bee')) b.y += cos(b.t * .26) * 4.4; if (has(b, 'balloon')) b.y += sin(b.t * .11) * .9;
@@ -99,7 +102,7 @@ function hurt(g, p, dir, b) {
   p.hp--; p.taken++; p.inv = T.inv; p.hurt = 22; p.vx = dir * 2.6; p.vy = -2.4; p.wind = 0; p.grab = p.rec = 0; g.stop = 7;
   ev(g, 'hit', { i: p.i, x: p.x, y: p.y - 18, air: b && b.air }); if (p.hp <= 0 && g.over < 0) { g.over = 1 - p.i; ev(g, 'ko', { i: p.i }); }
 }
-function take(g, p, b) { b.held = p.i; b.live = -1; b.r = b.r0; b.chick = b.pull = 0; if (has(b, 'potato') && !b.pot) { b.pot = 280; } b.wall = false; b.fuse = b.stopped = 0; b.vx = b.vy = 0; p.hold = b; p.clock = T.clock; p.got = g.t; b.rest = 0; p.gbuf = 0; }
+function take(g, p, b) { b.held = p.i; b.live = -1; b.r = b.r0; b.chick = b.pull = 0; if (has(b, 'potato') && !b.pot) { b.pot = 280; } b.wall = false; b.fuse = b.stopped = 0; b.vx = b.vy = 0; p.hold = b; p.clock = T.clock; p.got = g.t; b.rest = 0; p.gbuf = 0; if (has(b, 'palette')) { const l = PAINT.filter(t => t !== b.mix); b.mix = l[Math.floor(rnd(g) * l.length)]; } }
 
 function press(p, k) { if (k.jumpP) p.buf = 7; if (k.dashP) p.dbuf = 9; if (k.grabP) p.gbuf = 7; if (k.thr && p.hold && !p.wind) { p.pend = k.thr; p.pendT = 16; } } // presses are remembered for a moment, so one made during a hit or a roll still counts
 function stepFighter(g, p, k) {
@@ -127,8 +130,24 @@ function stepFighter(g, p, k) {
     else { p.clock--; const go = p.pend || (p.clock <= 0 ? {} : null); if (go && !p.dash) { p.aim = go.x !== undefined ? go : null; p.spin = go.spin || 0; p.pend = null; p.wind = p.i ? g.wind1 : g.wind0; ev(g, 'wind', { i: p.i }); } }
   } else if (p.gbuf && !p.grab && !p.rec && !p.dash) { p.gbuf = 0; p.grab = T.catchT; ev(g, 'grab', { i: p.i }); }
 }
+function contact(g, b, q) { // a live ball meets the player it was thrown at
+  const me = g.p[1 - q.i]; if (b.fake) { b.gone = true; ev(g, 'puff', { x: b.x, y: b.y }); return; }
+  if (q.grab > 0 && has(b, 'soap') && !b.slip) { Object.assign(b, { slip: true, safe: 16, vx: 0, vy: -4.1, g: .17, cv: 0, chick: 0, stopped: 0 }); q.grab = 0; q.rec = 0; ev(g, 'slip', { i: q.i, x: b.x, y: b.y }); }
+  else if (q.grab > 0) { const perfect = q.grab >= T.catchT - T.perfect; b.heat = perfect ? Math.min(3, (b.heat || 0) + 1) : 0; ev(g, 'catch', { i: q.i, x: b.x, y: b.y, perfect, heat: b.heat }); g.stop = 9; q.grab = 0; q.thrown = 0; me.hp--; me.taken++; me.hurt = 14; me.inv = Math.max(me.inv, 40);
+    if (b.clone) b.gone = true; else if (!q.hold) take(g, q, b); if (me.hp <= 0) { g.over = q.i; ev(g, 'ko', { i: me.i }); } }
+  else if (q.dash > 0) { if (!b.dodged) { b.dodged = true; ev(g, 'dodge', { i: q.i, x: q.x, y: q.y }); } }
+  else if (!q.inv) { hurt(g, q, Math.sign(b.vx) || 1, b); if (has(b, 'ice')) { g.ice.push({ x: q.x, t: 300 }); } b.vx *= -.35; b.vy = -2.4; const ic = has(b, 'ice'); if (ic) { b.live = -1; } die(g, b, true); }
+}
+// Online, a press takes a few frames to count, so a catch that looked right on screen would come in just too late. The game holds
+// still for that moment when a ball lands, and a catch or a roll pressed during it still counts.
+function rescue(g, k) {
+  const w = g.wait, q = g.p[w.i], b = g.balls.find(o => o.id === w.id); if (q.dizzy > 0) k = Object.assign({}, k, { l: k.r, r: k.l });
+  if (q.gbuf && !q.hold && !q.rec) { q.gbuf = 0; q.grab = T.catchT; g.stop = 0; ev(g, 'grab', { i: q.i }); }
+  else if (q.dbuf && !q.dashCd && !q.wind) { q.dbuf = 0; q.dash = T.dashT; q.dashCd = T.dashT + T.dashCd; q.dashDir = k.l ? -1 : k.r ? 1 : -q.face; q.vy = 0; g.stop = 0; ev(g, 'dash', { i: q.i, x: q.x, y: q.y }); }
+  if (g.stop > 0) return; g.wait = null; contact(g, b, q); if (q.hurt) g.stop = 4; g.balls = g.balls.filter(o => !o.gone);
+}
 function step(g, a, b) {
-  g.ev.length = 0; for (const o of [...g.p, ...g.balls]) { o.px = o.x; o.py = o.y; } if (g.stop > 0) { g.stop--; [a, b].forEach((k, i) => { if (k) press(g.p[i], k); }); return; } g.t++; if (g.over >= 0) g.overT++;
+  g.ev.length = 0; for (const o of [...g.p, ...g.balls]) { o.px = o.x; o.py = o.y; } if (g.stop > 0) { g.stop--; [a, b].forEach((k, i) => { if (k) press(g.p[i], k); }); if (g.wait) rescue(g, (g.wait.i ? b : a) || {}); return; } g.t++; if (g.over >= 0) g.overT++;
   stepFighter(g, g.p[0], a || {}); stepFighter(g, g.p[1], b || {});
   if (g.moon > 0) g.moon--;
   for (const b of g.balls) if (b.pot > 0 && g.over < 0 && --b.pot === 0) { // hot potato goes off, wherever it is
@@ -140,11 +159,7 @@ function step(g, a, b) {
     if (b.live >= 0) {
       const o = b.live, q = g.p[1 - o], me = g.p[o]; fly(g, b); if (b.gone || b.live < 0 || b.fuse) continue;
       if (g.over < 0 && !b.safe && touching(b, q)) {
-        if (q.grab > 0 && has(b, 'soap') && !b.slip) { Object.assign(b, { slip: true, safe: 16, vx: 0, vy: -4.1, g: .17, cv: 0, chick: 0, stopped: 0 }); q.grab = 0; q.rec = 0; ev(g, 'slip', { i: q.i, x: b.x, y: b.y }); }
-        else if (q.grab > 0) { const perfect = q.grab >= T.catchT - T.perfect; b.heat = perfect ? Math.min(3, (b.heat || 0) + 1) : 0; ev(g, 'catch', { i: q.i, x: b.x, y: b.y, perfect, heat: b.heat }); g.stop = 9; q.grab = 0; q.thrown = 0; me.hp--; me.taken++; me.hurt = 14; me.inv = Math.max(me.inv, 40);
-          if (b.clone) b.gone = true; else if (!q.hold) take(g, q, b); if (me.hp <= 0) { g.over = q.i; ev(g, 'ko', { i: me.i }); } }
-        else if (q.dash > 0) { if (!b.dodged) { b.dodged = true; ev(g, 'dodge', { i: q.i, x: q.x, y: q.y }); } }
-        else if (!q.inv) { hurt(g, q, Math.sign(b.vx) || 1, b); if (has(b, 'ice')) { g.ice.push({ x: q.x, t: 300 }); } b.vx *= -.35; b.vy = -2.4; const ic = has(b, 'ice'); if (ic) { b.live = -1; } die(g, b, true); }
+        if (g.late && !b.fake && !q.grab && !q.dash && !q.inv) { if (!g.wait) { g.wait = { i: q.i, id: b.id }; g.stop = g.late; } } else contact(g, b, q);
       } else if (has(b, 'comeback') && b.vx * me.face < 0 && !me.hold && !b.clone && touching(b, me)) { take(g, me, b); ev(g, 'home', { i: o }); }
     } else {
       b.rest = (b.rest || 0) + 1; if (b.rest > 480) { b.rest = 0; b.vx = b.x < MID ? 4.5 : -4.5; } // left lying around, so it rolls over to the other side
@@ -154,7 +169,7 @@ function step(g, a, b) {
       b.wall = false; if (g.over < 0) for (const p of g.p) if (!p.hold && p.hp > 0 && !p.wind && !p.hurt && b.y > -52 && Math.abs(b.x - p.x) < 9 + b.r && b.y > p.y - TALL - 4 && b.y - b.r < p.y + 2) { take(g, p, b); ev(g, 'pick', { i: p.i }); break; }
     }
   }
-  const L = g.balls.filter(b => b.live >= 0 && !b.fuse && !b.gone); for (const a of L) for (const b of L) if (a.live === 0 && b.live === 1 && hypot(a.x - b.x, a.y - b.y) < (a.r + b.r) * .85) { // two throws meet in midair
+  const L = g.balls.filter(b => b.live >= 0 && !b.fuse && !b.gone && !b.fake); for (const a of L) for (const b of L) if (a.live === 0 && b.live === 1 && hypot(a.x - b.x, a.y - b.y) < (a.r + b.r) * .85) { // two throws meet in midair
     ev(g, 'clash', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }); for (const o of [a, b]) { o.vx *= -.35; o.vy = -2.2; die(g, o, true); } }
   g.balls = g.balls.filter(b => !b.gone);
 }
